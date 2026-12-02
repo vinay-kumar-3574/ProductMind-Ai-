@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, Navigate } from 'react-router-dom'
+import { Eye, EyeOff, ArrowRight, ShieldAlert, LogIn } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { Sparkles, Eye, EyeOff, Lock, Mail, User, ArrowRight, ShieldAlert, CheckCircle2 } from 'lucide-react'
+import { AuthLayout, handleSpotlightMove } from './AuthLayout'
 
 export function SignUpPage() {
   const navigate = useNavigate()
@@ -16,8 +17,7 @@ export function SignUpPage() {
   const [error, setError] = useState('')
 
   if (isAuthenticated) {
-    navigate('/', { replace: true })
-    return null
+    return <Navigate to="/" replace />
   }
 
   const handleSubmit = async (e) => {
@@ -57,144 +57,173 @@ export function SignUpPage() {
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-50 dark:bg-navy-950 text-slate-900 dark:text-slate-100 relative overflow-hidden">
-      {/* Background Glow */}
-      <div className="absolute w-96 h-96 rounded-full bg-brand-600/10 blur-[100px] -top-10 -left-10 pointer-events-none" />
-      <div className="absolute w-96 h-96 rounded-full bg-electric-500/10 blur-[100px] -bottom-10 -right-10 pointer-events-none" />
-
-      <div className="w-full max-w-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 z-10 animate-fadeIn">
-        {/* Brand Header */}
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600 via-brand-500 to-electric-500 flex items-center justify-center text-white mx-auto shadow-glow-sm mb-3">
-            <Sparkles className="w-6 h-6 text-white" />
-          </div>
-          <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-            Create an Account
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Start building with ProductMind AI Copilot
-          </p>
-        </div>
-
-        {/* Error notification */}
-        {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 shrink-0 text-rose-500" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Full Name */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Full Name
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Alex Rivera"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-slate-900 dark:text-white placeholder:text-slate-400"
-              />
-            </div>
-          </div>
-
-          {/* Email */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Work Email
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="alex.rivera@productmind.ai"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-slate-900 dark:text-white placeholder:text-slate-400"
-              />
-            </div>
-          </div>
-
-          {/* Password */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-9 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-slate-900 dark:text-white placeholder:text-slate-400"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Confirm Password */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Confirm Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 text-slate-900 dark:text-white placeholder:text-slate-400"
-              />
-            </div>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-500 active:bg-brand-700 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-brand-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all mt-2"
-          >
-            {loading ? (
-              <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <>
-                <span>Create PM Account</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Footer */}
-        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80 text-center">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Already have an account?{' '}
-            <Link
-              to="/signin"
-              className="text-brand-600 dark:text-brand-400 font-bold hover:underline"
-            >
-              Sign In
-            </Link>
-          </p>
-        </div>
+    <AuthLayout>
+      <div className="auth-stagger-2" style={{ marginBottom: '24px' }}>
+        <h2
+          style={{
+            fontSize: '28px',
+            fontWeight: 700,
+            lineHeight: 1.15,
+            letterSpacing: '-0.03em',
+            color: 'var(--auth-fg)',
+            margin: 0,
+          }}
+        >
+          Create an Account
+        </h2>
+        <p
+          style={{
+            fontSize: '13px',
+            color: 'var(--auth-muted)',
+            marginTop: '6px',
+          }}
+        >
+          Start building with ProductMind AI Copilot
+        </p>
       </div>
-    </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: '18px',
+            padding: '11px 13px',
+            borderRadius: '10px',
+            background: 'color-mix(in oklch, var(--auth-danger) 12%, transparent)',
+            border: '1px solid color-mix(in oklch, var(--auth-danger) 35%, transparent)',
+            color: 'oklch(0.86 0.1 20)',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="auth-stagger-3" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div>
+          <label htmlFor="signup-name" className="auth-label">
+            Full Name
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signup-name"
+              type="text"
+              required
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Alex Rivera"
+              className="auth-input"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-email" className="auth-label">
+            Work Email
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signup-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="alex.rivera@productmind.ai"
+              className="auth-input"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-password" className="auth-label">
+            Password
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signup-password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="auth-input auth-input-with-toggle"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="auth-eye-btn"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="signup-confirm" className="auth-label">
+            Confirm Password
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signup-confirm"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              className="auth-input"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="auth-primary-btn"
+          style={{ marginTop: '6px' }}
+        >
+          {loading ? (
+            <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          ) : (
+            <>
+              <span>Create PM Account</span>
+              <ArrowRight className="w-4 h-4" />
+            </>
+          )}
+        </button>
+      </form>
+
+      <div className="auth-secondary-section auth-stagger-4">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '12px',
+            color: 'var(--auth-muted)',
+          }}
+        >
+          <span>Already have an account?</span>
+        </div>
+
+        <Link
+          to="/signin"
+          className="auth-secondary-btn"
+          onMouseMove={handleSpotlightMove}
+        >
+          <LogIn className="w-4 h-4" style={{ color: 'var(--auth-primary)' }} />
+          <span>Sign In</span>
+        </Link>
+      </div>
+    </AuthLayout>
   )
 }
 

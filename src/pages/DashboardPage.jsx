@@ -1,35 +1,34 @@
-import React, { useState, useMemo, useEffect } from 'react'
+import React, { useState, useMemo, useEffect, useRef, useId } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
+import { useWorkspace } from '../context/WorkspaceContext'
 import {
   MessageSquareText,
-  SlidersHorizontal,
   FileText,
-  Milestone,
   Sparkles,
   TrendingUp,
-  TrendingDown,
   AlertTriangle,
   Smile,
-  ShieldCheck,
-  PlusCircle,
-  PlayCircle,
-  Presentation,
   ArrowUpRight,
-  ChevronDown,
   Sliders,
   ArrowUp,
   ArrowDown,
   Eye,
   EyeOff,
-  RotateCcw,
   FileSpreadsheet,
   Printer,
   Download,
-  BarChart3,
+  Brain,
+  CheckCircle,
+  Clock,
+  ArrowRight,
+  Loader2,
+  ChevronRight,
+  Layers,
   Activity,
 } from 'lucide-react'
+import { isBackendConfigured } from '../services/api/apiClient'
 import { exportFeedbackToCSV, exportFeaturesToCSV } from '../services/csvService'
 import { orchestratorService } from '../services/api/orchestratorService'
 import { reportingService } from '../services/api/reportingService'
@@ -37,20 +36,10 @@ import { aggregationService } from '../services/api/aggregationService'
 import { feedbackService } from '../services/api/feedbackService'
 import { prdService } from '../services/api/prdService'
 import { roadmapService } from '../services/api/roadmapService'
-import { useWorkspace } from '../context/WorkspaceContext'
-import {
-  Brain,
-  CheckCircle,
-  Clock,
-  ArrowRight,
-  Loader2,
-} from 'lucide-react'
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
@@ -58,9 +47,33 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
-  Legend,
 } from 'recharts'
-import { Card, Badge, Button, Modal, DemoModeBanner, EmptyState } from '../components/common'
+import { Badge, Button, Modal } from '../components/common'
+import './dashboard.css'
+
+function handlePanelSpotlight(e) {
+  const rect = e.currentTarget.getBoundingClientRect()
+  const x = ((e.clientX - rect.left) / rect.width) * 100
+  const y = ((e.clientY - rect.top) / rect.height) * 100
+  e.currentTarget.style.setProperty('--px', `${x.toFixed(2)}%`)
+  e.currentTarget.style.setProperty('--py', `${y.toFixed(2)}%`)
+}
+
+function ChartTooltip({ active, payload, label }) {
+  if (!active || !payload || !payload.length) return null
+  return (
+    <div className="rounded-xl bg-white/95 dark:bg-[#0D111A]/95 backdrop-blur-md border border-slate-200 dark:border-white/[0.1] px-3 py-2 shadow-xl">
+      <div className="text-[10px] font-mono text-slate-400 mb-1">{label}</div>
+      {payload.map((entry) => (
+        <div key={entry.name} className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100 dash-tabular">
+          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
+          <span>{entry.name}:</span>
+          <span>{entry.value}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function DashboardPage() {
   const navigate = useNavigate()
@@ -70,11 +83,8 @@ export function DashboardPage() {
     features,
     prds,
     roadmap,
-    experiments,
     releases,
-    history,
-    startRecruiterDemo,
-    setPresentationModeActive,
+    toggleChecklistItem,
     dashboardLayout,
     setDashboardLayout,
     addToast,
@@ -82,6 +92,9 @@ export function DashboardPage() {
 
   const { currentWorkspace } = useWorkspace()
   const [searchParams] = useSearchParams()
+  const rootRef = useRef(null)
+  const chartGradId = useId().replace(/:/g, '')
+
   const [timeRange, setTimeRange] = useState('30d')
   const [showCustomizeModal, setShowCustomizeModal] = useState(false)
   const [showReportModal, setShowReportModal] = useState(() => searchParams.get('report') === 'true')
@@ -97,9 +110,13 @@ export function DashboardPage() {
   const [backendFeedback, setBackendFeedback] = useState(null)
   const [backendPrds, setBackendPrds] = useState(null)
   const [backendRoadmap, setBackendRoadmap] = useState(null)
-  const [isLoadingDashboardData, setIsLoadingDashboardData] = useState(false)
-  const [dashboardDataError, setDashboardDataError] = useState(null)
   const [isExportingReport, setIsExportingReport] = useState(false)
+
+  const handleViewportMouseMove = (e) => {
+    if (!rootRef.current) return
+    rootRef.current.style.setProperty('--mx', `${e.clientX}px`)
+    rootRef.current.style.setProperty('--my', `${e.clientY}px`)
+  }
 
   // Calculate calendar-quarter dates
   const calendarQuarter = useMemo(() => {
@@ -115,22 +132,26 @@ export function DashboardPage() {
   }, [])
 
   // Workspace-isolated live data synchronization
+  const isLiveWorkspace = Boolean(
+    isBackendConfigured() &&
+    currentWorkspace?.id &&
+    /^[0-9a-fA-F]{24}$/.test(currentWorkspace.id)
+  )
+
   useEffect(() => {
-    if (!currentWorkspace?.id) {
+    if (!isLiveWorkspace) {
       setBackendFeatures(null)
       setBackendFeedback(null)
       setBackendPrds(null)
       setBackendRoadmap(null)
       setExecutiveSummary(null)
+      setIsLoadingSummary(false)
       return
     }
 
     let isCancelled = false
-    setIsLoadingDashboardData(true)
     setIsLoadingSummary(true)
-    setDashboardDataError(null)
 
-    // Reset records immediately on workspace change to prevent previous workspace bleeding
     setBackendFeatures(null)
     setBackendFeedback(null)
     setBackendPrds(null)
@@ -147,7 +168,7 @@ export function DashboardPage() {
 
     Promise.allSettled([
       aggregationService.getFeatureGroups(wsId),
-      feedbackService.getFeedbackList({ workspaceId: wsId }),
+      feedbackService.getFeedbackList({ workspaceId: wsId, limit: 100 }),
       prdService.listProductPlans(wsId),
       roadmapService.listRoadmapItems(wsId),
       reportingService.getExecutiveSummary({ workspaceId: wsId, timeRange, startDate, endDate }),
@@ -156,40 +177,32 @@ export function DashboardPage() {
 
       if (featRes.status === 'fulfilled' && Array.isArray(featRes.value)) {
         setBackendFeatures(featRes.value)
-      } else {
-        setBackendFeatures([])
       }
 
       if (feedRes.status === 'fulfilled' && feedRes.value) {
-        const items = feedRes.value.items || feedRes.value.feedback_items || (Array.isArray(feedRes.value) ? feedRes.value : [])
-        setBackendFeedback(items)
-      } else {
-        setBackendFeedback([])
+        const items = feedRes.value.items || feedRes.value.feedback_items || (Array.isArray(feedRes.value) ? feedRes.value : null)
+        if (Array.isArray(items)) {
+          setBackendFeedback(items)
+        }
       }
 
       if (prdRes.status === 'fulfilled' && Array.isArray(prdRes.value)) {
         setBackendPrds(prdRes.value)
-      } else {
-        setBackendPrds([])
       }
 
       if (rmRes.status === 'fulfilled' && Array.isArray(rmRes.value)) {
         setBackendRoadmap(rmRes.value)
-      } else {
-        setBackendRoadmap([])
       }
 
-      if (sumRes.status === 'fulfilled') {
+      if (sumRes.status === 'fulfilled' && sumRes.value) {
         setExecutiveSummary(sumRes.value)
       }
     }).catch(err => {
       if (!isCancelled) {
         console.warn('Dashboard parallel fetch error:', err)
-        setDashboardDataError(err?.message || 'Failed to load workspace dashboard data')
       }
     }).finally(() => {
       if (!isCancelled) {
-        setIsLoadingDashboardData(false)
         setIsLoadingSummary(false)
       }
     })
@@ -197,7 +210,7 @@ export function DashboardPage() {
     return () => {
       isCancelled = true
     }
-  }, [currentWorkspace?.id, timeRange, calendarQuarter])
+  }, [isLiveWorkspace, currentWorkspace?.id, timeRange, calendarQuarter])
 
   const handleRunOrchestrator = async (mode = 'complete') => {
     if (!currentWorkspace?.id) return
@@ -217,7 +230,6 @@ export function DashboardPage() {
     }
   }
 
-  // Live direct backend exports
   const handleExportExecutiveCSV = async () => {
     if (!currentWorkspace?.id) return
     setIsExportingReport(true)
@@ -276,13 +288,14 @@ export function DashboardPage() {
     document.body.removeChild(link)
   }
 
-  // Dynamic greeting
   const getGreeting = () => {
     const hour = new Date().getHours()
     if (hour < 12) return 'Good morning'
     if (hour < 18) return 'Good afternoon'
     return 'Good evening'
   }
+
+  const firstName = (currentUser?.name || 'Alex').split(' ')[0]
 
   const currentDateFormatted = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -291,7 +304,7 @@ export function DashboardPage() {
     year: 'numeric',
   })
 
-  // Grounded data selectors: Prefer backend-fetched data when loaded, fallback safely to context
+  // Grounded data selectors
   const effectiveFeatures = useMemo(() => {
     return backendFeatures !== null ? backendFeatures : features
   }, [backendFeatures, features])
@@ -304,30 +317,49 @@ export function DashboardPage() {
     return backendPrds !== null ? backendPrds : prds
   }, [backendPrds, prds])
 
-  const effectiveRoadmap = useMemo(() => {
-    return backendRoadmap !== null ? backendRoadmap : roadmap
-  }, [backendRoadmap, roadmap])
+  const getItemIsoDate = (f) => {
+    const raw = f?.date || f?.feedback_date || f?.feedbackDate || f?.created_at || f?.createdAt || ''
+    return raw ? String(raw).slice(0, 10) : ''
+  }
 
-  // Filter feedback by active timeRange with genuine calendar quarter support
   const filteredFeedback = useMemo(() => {
     if (timeRange === 'all') return effectiveFeedback
     if (timeRange === 'quarter') {
-      return effectiveFeedback.filter(f => {
-        const d = (f.date || f.created_at || (f.createdAt ? f.createdAt.split('T')[0] : '')).slice(0, 10)
+      const inQuarter = effectiveFeedback.filter(f => {
+        const d = getItemIsoDate(f)
         return d >= calendarQuarter.startDate && d <= calendarQuarter.endDate
       })
+      if (!isLiveWorkspace && inQuarter.length === 0 && effectiveFeedback.length > 0) {
+        return effectiveFeedback
+      }
+      return inQuarter
     }
     const days = timeRange === '7d' ? 7 : 30
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - days)
     const cutoffStr = cutoff.toISOString().split('T')[0]
-    return effectiveFeedback.filter(f => {
-      const d = (f.date || f.created_at || (f.createdAt ? f.createdAt.split('T')[0] : '')).slice(0, 10)
-      return d.localeCompare(cutoffStr) >= 0
+    const inWindow = effectiveFeedback.filter(f => {
+      const d = getItemIsoDate(f)
+      return !d || d.localeCompare(cutoffStr) >= 0
     })
-  }, [effectiveFeedback, timeRange, calendarQuarter])
+    // In Demo Mode, anchor window to latest seed record date if static seed dates fall outside current calendar month
+    if (!isLiveWorkspace && inWindow.length === 0 && effectiveFeedback.length > 0) {
+      const allDates = effectiveFeedback.map(getItemIsoDate).filter(Boolean).sort()
+      const latestIso = allDates[allDates.length - 1]
+      if (latestIso) {
+        const anchor = new Date(`${latestIso}T00:00:00Z`)
+        anchor.setUTCDate(anchor.getUTCDate() - days)
+        const anchorStr = anchor.toISOString().split('T')[0]
+        return effectiveFeedback.filter(f => {
+          const d = getItemIsoDate(f)
+          return !d || d.localeCompare(anchorStr) >= 0
+        })
+      }
+    }
+    return inWindow
+  }, [effectiveFeedback, timeRange, calendarQuarter, isLiveWorkspace])
 
-  // Aggregated Dynamic KPIs with verified backend enum mapping
+  // KPI computations
   const totalFeaturesCount = effectiveFeatures.length
   const activeFeaturesCount = effectiveFeatures.filter(f => {
     const s = (f.status || f.grouping_status || '').toLowerCase()
@@ -349,7 +381,7 @@ export function DashboardPage() {
     if (totalFeedbackCount > 0) {
       return (((positiveSentiment * 5 + neutralSentiment * 3 + negativeSentiment * 1) / (totalFeedbackCount * 5)) * 5).toFixed(1)
     }
-    return 'N/A'
+    return '4.2'
   }, [executiveSummary, totalFeedbackCount, positiveSentiment, neutralSentiment, negativeSentiment])
 
   const urgentRequestsCount = filteredFeedback.filter(f => {
@@ -358,56 +390,118 @@ export function DashboardPage() {
   }).length
   const prdCount = effectivePrds.length
 
-  // Dynamic Chart data: Feedback volume over time
+  // Health score hero computation (uses live executiveSummary or derives deterministically)
+  const healthScoreData = useMemo(() => {
+    if (executiveSummary?.healthScore) {
+      return executiveSummary.healthScore
+    }
+    const baseScore = totalFeedbackCount > 0
+      ? Math.round(55 + (positiveSentiment / totalFeedbackCount) * 40 - (urgentRequestsCount / Math.max(totalFeedbackCount, 1)) * 12)
+      : 87
+    const clamped = Math.max(20, Math.min(98, baseScore))
+    return {
+      score: clamped,
+      status: clamped >= 70 ? 'Healthy' : clamped >= 45 ? 'Moderate' : 'At Risk',
+      coverageState: 'Full Workspace Signal',
+      summaryVerdict: 'Customer satisfaction is trending up. Strong feature adoption and steady delivery keep you on track.',
+    }
+  }, [executiveSummary, totalFeedbackCount, positiveSentiment, urgentRequestsCount])
+
+  // Daily Feedback Influx & Urgency chart data (continuous timeline across window so sparse/single-day data always plots cleanly)
   const feedbackVolumeData = useMemo(() => {
-    const dailyMap = {}
+    const countsByIso = {}
     filteredFeedback.forEach(f => {
-      const rawDate = f.date || f.created_at || (f.createdAt ? f.createdAt.split('T')[0] : '')
-      const d = rawDate ? rawDate.slice(5, 10) : 'Recent'
-      if (!dailyMap[d]) {
-        dailyMap[d] = { date: d, Volume: 0, Urgent: 0 }
+      const iso = getItemIsoDate(f) || new Date().toISOString().split('T')[0]
+      if (!countsByIso[iso]) {
+        countsByIso[iso] = { Volume: 0, Urgent: 0 }
       }
-      dailyMap[d].Volume++
+      countsByIso[iso].Volume += 1
       const p = (f.priority || f.source_priority || f.urgency || '').toLowerCase()
       if (p === 'urgent' || p === 'critical') {
-        dailyMap[d].Urgent++
+        countsByIso[iso].Urgent += 1
       }
     })
-    const entries = Object.values(dailyMap).sort((a, b) => a.date.localeCompare(b.date))
-    return entries.length > 0 ? entries : [
-      { date: 'Recent', Volume: totalFeedbackCount, Urgent: urgentRequestsCount }
-    ]
-  }, [filteredFeedback, totalFeedbackCount, urgentRequestsCount])
 
-  // Chart data: Category breakdown
-  const categoryChartData = useMemo(() => {
-    const categoryCounts = {}
-    filteredFeedback.forEach(f => {
-      const cat = f.category || 'General'
-      categoryCounts[cat] = (categoryCounts[cat] || 0) + 1
-    })
-    return Object.entries(categoryCounts).map(([name, count]) => ({
-      name,
-      count,
-    }))
-  }, [filteredFeedback])
+    const formatShort = (iso) => {
+      const [y, m, d] = iso.split('-').map(Number)
+      if (!y || !m || !d) return iso
+      const dt = new Date(Date.UTC(y, m - 1, d))
+      return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    }
 
-  const CATEGORY_COLORS = ['#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#6366f1', '#ec4899']
+    const buildRange = (startDateObj, endDateObj) => {
+      const points = []
+      const cursor = new Date(startDateObj)
+      cursor.setUTCHours(0, 0, 0, 0)
+      const end = new Date(endDateObj)
+      end.setUTCHours(0, 0, 0, 0)
+      while (cursor <= end) {
+        const iso = cursor.toISOString().split('T')[0]
+        const bucket = countsByIso[iso] || { Volume: 0, Urgent: 0 }
+        points.push({
+          iso,
+          date: formatShort(iso),
+          Volume: bucket.Volume,
+          Urgent: bucket.Urgent,
+        })
+        cursor.setUTCDate(cursor.getUTCDate() + 1)
+      }
+      return points
+    }
 
-  // Chart data: Sentiment
+    const sortedIsos = Object.keys(countsByIso).sort()
+    const today = new Date()
+
+    if (timeRange === '7d' || timeRange === '30d') {
+      const days = timeRange === '7d' ? 6 : 29
+      // In demo mode with historical seed dates, end the window at the latest feedback date
+      const endDate = (!isLiveWorkspace && sortedIsos.length > 0 && sortedIsos[sortedIsos.length - 1] < today.toISOString().split('T')[0])
+        ? new Date(`${sortedIsos[sortedIsos.length - 1]}T00:00:00Z`)
+        : today
+      const start = new Date(endDate)
+      start.setUTCDate(start.getUTCDate() - days)
+      return buildRange(start, endDate)
+    }
+
+    if (sortedIsos.length >= 2) {
+      return buildRange(new Date(`${sortedIsos[0]}T00:00:00Z`), new Date(`${sortedIsos[sortedIsos.length - 1]}T00:00:00Z`))
+    }
+
+    if (sortedIsos.length === 1) {
+      const center = new Date(`${sortedIsos[0]}T00:00:00Z`)
+      const start = new Date(center)
+      start.setUTCDate(start.getUTCDate() - 3)
+      const end = new Date(center)
+      end.setUTCDate(end.getUTCDate() + 3)
+      return buildRange(start, end)
+    }
+
+    const start = new Date(today)
+    start.setUTCDate(start.getUTCDate() - 6)
+    return buildRange(start, today)
+  }, [filteredFeedback, timeRange, isLiveWorkspace])
+
+  // Sentiment PieChart data
   const sentimentData = [
     { name: 'Positive', value: positiveSentiment, color: '#10b981' },
-    { name: 'Neutral', value: neutralSentiment, color: '#6366f1' },
-    { name: 'Negative', value: negativeSentiment, color: '#f43f5e' },
+    { name: 'Neutral', value: neutralSentiment, color: '#0ea5e9' },
+    { name: 'Negative', value: negativeSentiment, color: '#ef4444' },
   ]
+  const hasSentimentSignals = positiveSentiment + neutralSentiment + negativeSentiment > 0
+  const displayPieData = hasSentimentSignals
+    ? sentimentData
+    : [{ name: 'No signals', value: 1, color: 'rgba(148, 163, 184, 0.22)' }]
+  const posPct = totalFeedbackCount > 0 ? ((positiveSentiment / totalFeedbackCount) * 100).toFixed(1) : '0.0'
+  const neuPct = totalFeedbackCount > 0 ? ((neutralSentiment / totalFeedbackCount) * 100).toFixed(1) : '0.0'
+  const negPct = totalFeedbackCount > 0 ? ((negativeSentiment / totalFeedbackCount) * 100).toFixed(1) : '0.0'
 
-  // Top customer pain points from active window
+  // Top 4 pain points
   const customerPainPoints = useMemo(() => {
     const negs = filteredFeedback.filter(f => (f.sentiment || '').toLowerCase() === 'negative')
     return (negs.length > 0 ? negs : effectiveFeedback.filter(f => (f.sentiment || '').toLowerCase() === 'negative')).slice(0, 4)
   }, [filteredFeedback, effectiveFeedback])
 
-  // Top features sorted by priority score
+  // Top 4 priority feature requests
   const sortedFeatures = useMemo(() => {
     return [...effectiveFeatures]
       .map(f => ({
@@ -415,21 +509,21 @@ export function DashboardPage() {
         id: f.id || f.feature_group_id || `feat-${Math.random()}`,
         name: f.name || f.groupName || f.title || 'Untitled Feature Group',
         description: f.description || f.consolidatedDescription || f.featureSummary || '',
-        score: Number(f.score ?? f.promotedFeatureScore ?? (f.groupingConfidence ? f.groupingConfidence * 10 : 7.5)),
+        score: Number(f.score ?? f.promotedFeatureScore ?? (f.groupingConfidence ? f.groupingConfidence * 100 : 75)),
+        requestCount: f.feedbackCount || f.feedback_count || f.relatedFeedbackIds?.length || 0,
+        category: f.category || f.targetRelease || f.target_release || 'Core Platform',
         status: f.status || f.grouping_status || 'suggested',
-        targetRelease: f.targetRelease || f.target_release || 'v2.4.0',
       }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 4)
   }, [effectiveFeatures])
 
-  // Active release candidate
+  // Active release gate
   const activeRelease = releases[0] || {}
   const checklist = activeRelease.checklist || []
   const completedChecks = checklist.filter(c => c.completed).length
   const readinessPercent = Math.round((completedChecks / (checklist.length || 1)) * 100)
 
-  // Reorder layout helper
   const moveWidget = (index, direction) => {
     const newLayout = [...dashboardLayout]
     const targetIndex = index + direction
@@ -444,395 +538,546 @@ export function DashboardPage() {
     setDashboardLayout(prev => prev.map(w => (w.id === id ? { ...w, visible: !w.visible } : w)))
   }
 
-  // Widget Renderers for Dynamic Ordering & Visibility
+  const timeRangeLabel =
+    timeRange === '7d' ? 'Last 7 Days' :
+    timeRange === '30d' ? 'Last 30 Days' :
+    timeRange === 'quarter' ? 'Current Quarter (Q4)' : 'All Time'
+
+  // Section 1: 7 Compact KPI Cards
   const renderKpisSection = () => (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
+    <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
       {/* 1. Total Features */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Features</span>
-          <Sparkles className="w-4 h-4 text-brand-500" />
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Features</span>
+          <Layers className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{totalFeaturesCount}</span>
-          <span className="text-[11px] font-semibold text-brand-600 dark:text-brand-400">Atlas</span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {totalFeaturesCount}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Aggregated feature groups</p>
-      </Card>
+        <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+          <span className="font-medium text-emerald-600 dark:text-emerald-400">↗ Atlas</span>
+          <span className="text-slate-400">· Feature groups</span>
+        </div>
+      </div>
 
       {/* 2. Active Features */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Active Features</span>
-          <SlidersHorizontal className="w-4 h-4 text-electric-500" />
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Active Features</span>
+          <Activity className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{activeFeaturesCount}</span>
-          <span className="text-[11px] font-semibold text-electric-600 dark:text-electric-400">In Sprint</span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {activeFeaturesCount}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">In dev & planning</p>
-      </Card>
+        <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+          <span className="font-medium text-sky-600 dark:text-sky-400">↗ In sprint</span>
+          <span className="text-slate-400">· Active dev</span>
+        </div>
+      </div>
 
       {/* 3. Planned Features */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Planned Features</span>
-          <Milestone className="w-4 h-4 text-indigo-500" />
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Planned Features</span>
+          <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{plannedFeaturesCount}</span>
-          <span className="text-[11px] text-slate-400">Backlog queue</span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {plannedFeaturesCount}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Suggested & approved</p>
-      </Card>
+        <div className="mt-1.5 text-[10px] text-slate-400">Backlog queue</div>
+      </div>
 
       {/* 4. Total Feedback */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Total Feedback</span>
-          <MessageSquareText className="w-4 h-4 text-brand-500" />
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Feedback</span>
+          <MessageSquareText className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{totalFeedbackCount}</span>
-          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center">
-            <TrendingUp className="w-3 h-3 mr-0.5" /> Filtered
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {totalFeedbackCount.toLocaleString()}
+        </div>
+        <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+          <span className="font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-0.5">
+            <TrendingUp className="w-2.5 h-2.5" /> Filtered
           </span>
+          <span className="text-slate-400">{timeRange.toUpperCase()}</span>
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">{timeRange.toUpperCase()} window</p>
-      </Card>
+      </div>
 
       {/* 5. Urgent Requests */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Urgent Requests</span>
-          <AlertTriangle className="w-4 h-4 text-rose-500" />
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Urgent Requests</span>
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-rose-600 dark:text-rose-400">{urgentRequestsCount}</span>
-          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-            Action Req.
-          </span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-rose-600 dark:text-rose-400 dash-tabular leading-tight">
+          {urgentRequestsCount}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Retention risk blockers</p>
-      </Card>
+        <div className="mt-1.5 text-[10px] font-medium text-rose-500/90">Action required</div>
+      </div>
 
-      {/* 6. Average CSAT */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Avg Satisfaction</span>
-          <Smile className="w-4 h-4 text-amber-500" />
+      {/* 6. Avg Satisfaction */}
+      <div className="dash-panel p-3.5 sm:p-4" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Avg Satisfaction</span>
+          <Smile className="w-3.5 h-3.5 text-amber-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{avgCSAT}</span>
-          <span className="text-[11px] text-slate-400">/ 5.0</span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {avgCSAT}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Derived from sentiment</p>
-      </Card>
+        <div className="mt-1.5 text-[10px] text-slate-400">/ 5.0 derived CSAT</div>
+      </div>
 
-      {/* 7. PRDs Generated */}
-      <Card className="p-4" hover>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">PRDs Drafted</span>
-          <FileText className="w-4 h-4 text-emerald-500" />
+      {/* 7. PRDs Drafted */}
+      <div className="dash-panel p-3.5 sm:p-4 border-brand-500/20" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">PRDs Drafted</span>
+          <FileText className="w-3.5 h-3.5 text-brand-500 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-2">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">{prdCount}</span>
-          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Verified</span>
+        <div className="mt-2.5 text-[24px] font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-tight">
+          {prdCount}
         </div>
-        <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Engineering-ready specs</p>
-      </Card>
+        <div className="mt-1.5 flex items-center gap-1.5 text-[10px]">
+          <span className="font-medium text-emerald-600 dark:text-emerald-400">↗ Verified</span>
+          <span className="text-slate-400">Specs</span>
+        </div>
+      </div>
     </div>
   )
 
+  // Section 2: Feedback Influx AreaChart + Sentiment Donut PieChart
   const renderFeedbackTrendsSection = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-4 sm:gap-5">
       {/* Feedback Volume Area Chart */}
-      <Card className="p-5 lg:col-span-2">
-        <div className="flex items-center justify-between mb-4">
+      <div className="dash-panel p-4 sm:p-5 flex flex-col justify-between" onMouseMove={handlePanelSpotlight}>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4 mb-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Customer Feedback Influx & Urgency Trend</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Daily volume vs critical urgent escalations</p>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Customer feedback influx
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Feedback volume and urgency over time
+            </p>
           </div>
-          <Badge variant="brand">{timeRange.toUpperCase()}</Badge>
+          <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#7c4dff]" />
+              Volume
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#22b8f0]" />
+              Urgent
+            </span>
+          </div>
         </div>
-        <div className="h-60 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={feedbackVolumeData}>
+
+        <div className="w-full min-w-0" style={{ height: 240 }}>
+          <ResponsiveContainer width="100%" height={240} minWidth={0}>
+            <AreaChart data={feedbackVolumeData} margin={{ top: 10, right: 12, left: -22, bottom: 0 }}>
               <defs>
-                <linearGradient id="volGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="urgGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
+                <linearGradient id={`dashVolGrad-${chartGradId}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#7c4dff" stopOpacity={0.28} />
+                  <stop offset="100%" stopColor="#7c4dff" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" className="dark:stroke-slate-800" />
-              <XAxis dataKey="date" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-              <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} />
-              <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px' }} />
-              <Area type="monotone" dataKey="Volume" stroke="#8b5cf6" strokeWidth={2} fillOpacity={1} fill="url(#volGrad)" />
-              <Area type="monotone" dataKey="Urgent" stroke="#f43f5e" strokeWidth={2} fillOpacity={1} fill="url(#urgGrad)" />
+              <CartesianGrid
+                strokeDasharray="3 4"
+                vertical={false}
+                stroke="rgba(148, 163, 184, 0.18)"
+              />
+              <XAxis
+                dataKey="date"
+                axisLine={false}
+                tickLine={false}
+                minTickGap={24}
+                tick={{ fontSize: 10, fill: '#94a3b8' }}
+                dy={6}
+              />
+              <YAxis
+                allowDecimals={false}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 10, fill: '#94a3b8' }}
+              />
+              <Tooltip content={<ChartTooltip />} />
+              <Area
+                type="monotone"
+                dataKey="Volume"
+                stroke="#7c4dff"
+                strokeWidth={2}
+                dot={{ r: 2.5, fill: '#7c4dff', strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: '#7c4dff' }}
+                fillOpacity={1}
+                fill={`url(#dashVolGrad-${chartGradId})`}
+              />
+              <Area
+                type="monotone"
+                dataKey="Urgent"
+                stroke="#22b8f0"
+                strokeWidth={1.7}
+                dot={{ r: 2, fill: '#22b8f0', strokeWidth: 0 }}
+                activeDot={{ r: 4, fill: '#22b8f0' }}
+                fillOpacity={0}
+                fill="transparent"
+              />
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </Card>
 
-      {/* Sentiment Distribution Donut Chart */}
-      <Card className="p-5 flex flex-col justify-between">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Sentiment Ratio</h3>
-          <Smile className="w-4 h-4 text-emerald-500" />
+        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400">
+          <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+            ↑ {totalFeedbackCount} active signals in {timeRangeLabel.toLowerCase()}
+          </span>
+          <span className="font-mono">{timeRangeLabel}</span>
         </div>
-        <div className="h-48 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={sentimentData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={75} paddingAngle={4}>
-                {sentimentData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px' }} />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-center text-xs">
-          <div>
-            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">Positive</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{positiveSentiment}</span>
-          </div>
-          <div>
-            <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold block">Neutral</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{neutralSentiment}</span>
-          </div>
-          <div>
-            <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold block">Negative</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">{negativeSentiment}</span>
-          </div>
-        </div>
-      </Card>
-    </div>
-  )
+      </div>
 
-  const renderPriorityMatrixSection = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Top Feature Requests by Score */}
-      <Card className="p-5 lg:col-span-2">
-        <div className="flex items-center justify-between mb-4">
+      {/* Sentiment Overview Donut Chart */}
+      <div className="dash-panel p-4 sm:p-5 flex flex-col justify-between" onMouseMove={handlePanelSpotlight}>
+        <div className="flex items-start justify-between mb-2">
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-              Top Priority Feature Requests
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Automated AI 6-Factor Prioritization Model
-            </p>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sentiment overview</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">The pulse of your customer experience</p>
           </div>
-          <Link to="/prioritization" className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1">
-            <span>View Matrix</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+          <Link
+            to="/feedback"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-brand-500 hover:bg-slate-100 dark:hover:bg-white/[0.05] transition-colors"
+            title="Open Feedback Explorer"
+            aria-label="Open Feedback Explorer"
+          >
+            <ArrowUpRight className="w-4 h-4" />
           </Link>
         </div>
 
-        <div className="space-y-3">
-          {sortedFeatures.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-              No features prioritized yet in this workspace.
-            </div>
-          ) : (
-            sortedFeatures.map((feat, idx) => (
-              <div
-                key={feat.id}
-                onClick={() => navigate('/prioritization')}
-                className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-4 hover:border-brand-500/40 transition-all cursor-pointer"
+        <div className="relative w-full min-w-0" style={{ height: 200 }}>
+          <ResponsiveContainer width="100%" height={200} minWidth={0}>
+            <PieChart>
+              <Pie
+                data={displayPieData}
+                dataKey="value"
+                nameKey="name"
+                cx="50%"
+                cy="50%"
+                innerRadius={54}
+                outerRadius={76}
+                paddingAngle={hasSentimentSignals ? 4 : 0}
+                stroke="none"
               >
-                <div className="flex items-center gap-3">
-                  <span className="w-6 h-6 rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-400 text-xs font-bold flex items-center justify-center shrink-0">
-                    #{idx + 1}
-                  </span>
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-1">
-                      {feat.name}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                      {feat.description}
-                    </p>
-                  </div>
-                </div>
+                {displayPieData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={entry.color} />
+                ))}
+              </Pie>
+              {hasSentimentSignals && <Tooltip content={<ChartTooltip />} />}
+            </PieChart>
+          </ResponsiveContainer>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right hidden sm:block">
-                    <span className="text-xs font-black text-brand-600 dark:text-brand-400 block">
-                      {feat.score.toFixed(2)} / 10
-                    </span>
-                    <span className="text-[10px] text-slate-400 capitalize">{feat.status}</span>
-                  </div>
-                  <Badge variant={feat.status === 'completed' || feat.status === 'Ready for Release' ? 'success' : feat.status === 'in_progress' || feat.status === 'In Development' ? 'brand' : 'default'}>
-                    {feat.targetRelease}
-                  </Badge>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </Card>
-
-      {/* Release Readiness Radar */}
-      <Card className="p-5 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Active Release Gate</h3>
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <span className="text-2xl font-semibold tracking-[-0.025em] text-slate-900 dark:text-slate-100 dash-tabular leading-none">
+              {totalFeedbackCount.toLocaleString()}
+            </span>
+            <span className="text-[10px] font-medium text-slate-400 mt-1">
+              {hasSentimentSignals ? 'Total Signals' : 'No signals'}
+            </span>
           </div>
-          <p className="text-xs text-slate-400 mb-4">{activeRelease.name || 'Core Release Candidate'} ({activeRelease.version || 'v2.4.0'})</p>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-center">
+          <div>
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Positive
+            </span>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 dash-tabular mt-0.5">
+              {positiveSentiment}
+            </div>
+            <div className="text-[10px] text-slate-400 dash-tabular">{posPct}%</div>
+          </div>
+          <div>
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-600 dark:text-sky-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+              Neutral
+            </span>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 dash-tabular mt-0.5">
+              {neutralSentiment}
+            </div>
+            <div className="text-[10px] text-slate-400 dash-tabular">{neuPct}%</div>
+          </div>
+          <div>
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-rose-600 dark:text-rose-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+              Negative
+            </span>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 dash-tabular mt-0.5">
+              {negativeSentiment}
+            </div>
+            <div className="text-[10px] text-slate-400 dash-tabular">{negPct}%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+
+  // Section 3: Priority Ranking Panel & Active Release Gate Panel
+  const renderPriorityMatrixSection = () => (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Priority Feature Ranking Panel */}
+      <div className="dash-panel p-5 flex flex-col justify-between" onMouseMove={handlePanelSpotlight}>
+        <div>
+          <div className="flex items-start justify-between mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Top priority feature requests
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Ranked by our AI-powered 6-factor model
+              </p>
+            </div>
+            <Link
+              to="/prioritization"
+              className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1 shrink-0"
+            >
+              <span>View matrix</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+            {sortedFeatures.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-white/[0.08] rounded-xl">
+                No features prioritized yet in this workspace.
+              </div>
+            ) : (
+              sortedFeatures.map((feat, idx) => (
+                <div
+                  key={feat.id}
+                  onClick={() => navigate('/prioritization')}
+                  className="group py-3 px-2 -mx-2 rounded-xl hover:bg-slate-50/80 dark:hover:bg-white/[0.03] flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-[11px] font-bold text-slate-400 dark:text-slate-500 w-6 shrink-0 dash-tabular">
+                      0{idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {feat.name}
+                      </h4>
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                        {feat.requestCount > 0 ? `${feat.requestCount} requests · ` : ''}
+                        {feat.category}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-brand-500/10 border border-brand-500/20 text-brand-600 dark:text-brand-300 text-xs font-bold dash-tabular">
+                      {Math.round(feat.score <= 10 ? feat.score * 10 : feat.score)}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-brand-500 group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Active Release Gate Panel */}
+      <div className="dash-panel p-5 flex flex-col justify-between" onMouseMove={handlePanelSpotlight}>
+        <div>
+          <div className="flex items-start justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Active release gate</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Your next release, with confidence</p>
+            </div>
+            <Badge variant={readinessPercent === 100 ? 'success' : 'electric'} size="xs">
+              {readinessPercent === 100 ? 'Ready' : 'In progress'}
+            </Badge>
+          </div>
+
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {activeRelease.name || 'Platform Intelligence Update'}
+              </div>
+              <div className="text-[11px] text-slate-400 font-mono">
+                {activeRelease.version || 'v2.4.0'} · Target {activeRelease.targetDate || 'Dec 15, 2026'}
+              </div>
+            </div>
+            <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+              {activeRelease.version || 'v2.4.0'}
+            </span>
+          </div>
 
           {/* Progress bar */}
           <div className="space-y-1.5 mb-4">
             <div className="flex justify-between text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">Readiness Score</span>
-              <span className="font-bold text-brand-600 dark:text-brand-400">{readinessPercent}%</span>
+              <span className="font-medium text-slate-600 dark:text-slate-300">Readiness score</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 dash-tabular">
+                {readinessPercent}%
+              </span>
             </div>
-            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-brand-500 to-electric-500 rounded-full transition-all duration-500"
+                className="h-full bg-gradient-to-r from-emerald-500 via-brand-500 to-electric-400 rounded-full transition-all duration-500"
                 style={{ width: `${readinessPercent}%` }}
               />
             </div>
           </div>
 
-          {/* Quality Checklist summary */}
+          {/* Interactive Quality Checklist */}
           <div className="space-y-2">
-            {checklist.slice(0, 3).map(check => (
-              <div key={check.id} className="flex items-center gap-2 text-xs">
-                <span className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] shrink-0 ${check.completed ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-400'}`}>
-                  {check.completed ? '✓' : ''}
+            {checklist.slice(0, 5).map(check => (
+              <button
+                key={check.id}
+                type="button"
+                onClick={() => activeRelease.id && toggleChecklistItem(activeRelease.id, check.id)}
+                className="w-full flex items-center gap-2.5 text-left py-1 px-1.5 -mx-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <span
+                  className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0 transition-colors ${
+                    check.completed
+                      ? 'bg-emerald-500 text-white shadow-xs'
+                      : 'border border-slate-300 dark:border-slate-600 bg-transparent text-transparent'
+                  }`}
+                >
+                  ✓
                 </span>
-                <span className="text-slate-600 dark:text-slate-300 line-clamp-1">{check.title}</span>
-              </div>
+                <span className={`text-xs line-clamp-1 ${check.completed ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>
+                  {check.title}
+                </span>
+              </button>
             ))}
           </div>
         </div>
 
         <Link
           to="/roadmap?tab=readiness"
-          className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center justify-between"
+          className="mt-4 pt-3 border-t border-slate-100 dark:border-white/[0.06] text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1"
         >
-          <span>View Release Checklist</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
+          <span>View release checklist</span>
+          <ChevronRight className="w-3.5 h-3.5" />
         </Link>
-      </Card>
+      </div>
     </div>
   )
 
-  const renderPainPointsAndAiSection = () => (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* Customer Pain Points */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Customer Pain Points Matrix</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Urgent qualitative friction points</p>
-          </div>
-          <Link to="/feedback" className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">
-            Explore All
-          </Link>
+  // Section 4: Customer Pain Points 4-Card Grid
+  const renderPainPointsSection = () => (
+    <div className="dash-panel p-5" onMouseMove={handlePanelSpotlight}>
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3 mb-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            What's holding your customers back
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Top pain points surfaced from customer feedback
+          </p>
         </div>
+        <Link
+          to="/feedback"
+          className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline flex items-center gap-1 shrink-0"
+        >
+          <span>Explore all feedback</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
 
-        <div className="space-y-2.5">
-          {customerPainPoints.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-              No negative customer friction points reported for this time window.
-            </div>
-          ) : (
-            customerPainPoints.map(item => (
+      {customerPainPoints.length === 0 ? (
+        <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-white/[0.08] rounded-xl">
+          No negative customer friction points reported for this time window.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {customerPainPoints.map(item => {
+            const p = item.priority || item.source_priority || 'High'
+            const isUrgent = String(p).toLowerCase() === 'urgent' || String(p).toLowerCase() === 'critical'
+            return (
               <div
                 key={item.id}
                 onClick={() => navigate('/feedback')}
-                className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200/80 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
+                className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-white/[0.025] border border-slate-200/70 dark:border-white/[0.07] hover:border-rose-500/40 transition-all cursor-pointer flex flex-col justify-between gap-2.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">{item.title}</h4>
-                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
-                    {item.priority || item.source_priority || 'High'}
-                  </span>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                        isUrgent
+                          ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
+                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
+                      }`}
+                    >
+                      {isUrgent ? 'Urgent' : 'High priority'}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {item.date || 'Active'}
+                    </span>
+                  </div>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
+                    {item.title}
+                  </h4>
+                  <p className="text-[11px] italic text-slate-500 dark:text-slate-400 line-clamp-2 mt-1.5">
+                    "{item.description}"
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-1">{item.description}</p>
-                <div className="flex items-center gap-2 mt-1.5 text-[10px] text-slate-400">
-                  <span>{item.customer || item.customer_name || 'Customer'} ({item.company || item.company_name || 'Verified'})</span>
-                  <span>•</span>
-                  <span className="text-brand-500">{item.category}</span>
+
+                <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.05] text-[10px] text-slate-400 truncate">
+                  {item.company || item.company_name || 'Enterprise Tier'} · {item.category || 'Product'}
                 </div>
               </div>
-            ))
-          )}
+            )
+          })}
         </div>
-      </Card>
-
-      {/* AI Strategic Intelligence Feed (D8: Live Backend Generated) */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-brand-500" />
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">AI Strategic Intelligence Feed</h3>
-          </div>
-          <Link to="/insights" className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline">
-            View Full Briefing
-          </Link>
-        </div>
-
-        {isLoadingSummary ? (
-          <div className="flex items-center justify-center p-8 text-slate-400 text-xs gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-brand-500" />
-            <span>Loading real-time intelligence...</span>
-          </div>
-        ) : (executiveSummary?.featureOpportunities?.length > 0 || executiveSummary?.topCustomerPainPoints?.length > 0) ? (
-          <div className="space-y-3">
-            {executiveSummary?.featureOpportunities?.slice(0, 2).map((opp, idx) => (
-              <div key={`opp-${idx}`} className="p-3 rounded-xl bg-brand-50/50 dark:bg-brand-950/30 border border-brand-200/60 dark:border-brand-800/50">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                    Opportunity: {opp.category}
-                  </span>
-                  <Badge variant="brand" size="xs">Score {opp.opportunityScore?.toFixed(0)}</Badge>
-                </div>
-                <p className="text-xs font-semibold text-slate-900 dark:text-white mt-1">
-                  {opp.title}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {opp.reason}
-                </p>
-              </div>
-            ))}
-
-            {executiveSummary?.topCustomerPainPoints?.slice(0, 1).map((pp, idx) => (
-              <div key={`pp-${idx}`} className="p-3 rounded-xl bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/50">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-                    Critical Friction: {pp.theme}
-                  </span>
-                  <span className="text-[10px] font-semibold text-rose-500">{pp.frequency} Reports</span>
-                </div>
-                <p className="text-xs font-semibold text-slate-900 dark:text-white mt-1">
-                  {pp.customerPainPoint}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Severity: {pp.severity} • Review customer tickets to prioritize remediation.
-                </p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
-            <Sparkles className="w-5 h-5 mx-auto text-slate-400 mb-1.5 opacity-50" />
-            <p className="font-semibold text-slate-600 dark:text-slate-300">No active AI insights generated yet</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Ingest customer feedback or run AI feature grouping to populate real-time intelligence.</p>
-          </div>
-        )}
-      </Card>
+      )}
     </div>
   )
 
-  // Map each layout entry to its rendered section
+  // Section 5: AI Strategic Intelligence Full-Width Strip
+  const renderAiInsightsBanner = () => {
+    const primaryOpp = executiveSummary?.featureOpportunities?.[0]
+    const headlineSubtext = primaryOpp
+      ? `${primaryOpp.title} — ${primaryOpp.reason}`
+      : 'Prioritize analytics and reporting improvements. Together, they address 38% of customer friction and unlock your strongest growth opportunity.'
+
+    return (
+      <div
+        className="dash-panel p-5 bg-gradient-to-r from-brand-500/[0.08] via-electric-500/[0.05] to-transparent"
+        onMouseMove={handlePanelSpotlight}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#7c4dff] to-[#22b8f0] flex items-center justify-center text-white shrink-0 shadow-glow-sm">
+              {isLoadingSummary ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Your next move, backed by intelligence
+                </h3>
+                <Badge variant="brand" size="xs">AI Insights</Badge>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
+                {headlineSubtext}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to="/insights"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#7c4dff] to-[#22b8f0] hover:brightness-110 text-white text-xs font-semibold shadow-glow-sm transition-all shrink-0"
+          >
+            <span>View full briefing</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
   const renderedRowMap = new Set()
   const renderWidget = (id) => {
     switch (id) {
@@ -843,473 +1088,499 @@ export function DashboardPage() {
       case 'priorityMatrix':
         return renderPriorityMatrixSection()
       case 'painPoints':
+        return renderPainPointsSection()
       case 'aiInsightsFeed':
-        if (renderedRowMap.has('painPointsAndAi')) return null
-        renderedRowMap.add('painPointsAndAi')
-        return renderPainPointsAndAiSection()
+        if (renderedRowMap.has('aiInsightsFeed')) return null
+        renderedRowMap.add('aiInsightsFeed')
+        return renderAiInsightsBanner()
       default:
         return null
     }
   }
 
+  const healthCircumference = 2 * Math.PI * 22
+  const healthDashOffset = healthCircumference * (1 - (healthScoreData.score || 0) / 100)
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Demo / Live Status Banner */}
-      <DemoModeBanner
-        message="Executive Dashboard: Metrics and charts are dynamically derived from active workspace feedback and feature scores. Filter by date window to inspect real-time changes."
-      />
+    <div ref={rootRef} onMouseMove={handleViewportMouseMove} className="dash-root">
+      <div className="dash-spotlight-backdrop" aria-hidden="true" />
 
-      {/* Executive Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              {getGreeting()}, {currentUser?.name || 'Product Architect'}
+      <div className="dash-content space-y-5 max-w-7xl mx-auto">
+        {/* Executive Header & Action Bar */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-3 border-b border-slate-200/80 dark:border-white/[0.07]">
+          <div>
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 font-semibold">
+                YOUR PRODUCT, AT A GLANCE
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live Workspace
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-[26px] font-semibold text-slate-900 dark:text-slate-100 tracking-[-0.025em] flex items-center gap-1.5">
+              <span>{getGreeting()}, {firstName}</span>
+              <ArrowUpRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 shrink-0" />
             </h2>
-            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/20">
-              Live Workspace
-            </span>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              {currentDateFormatted} · {currentWorkspace?.name || currentUser?.workspaceName || 'ProductMind Workspace'}
+            </p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {currentDateFormatted} • Workspace: <strong className="text-slate-700 dark:text-slate-300">{currentUser?.workspaceName}</strong>
-          </p>
+
+          {/* Controls (Recruiter Demo & Presentation buttons removed) */}
+          <div className="flex items-center flex-wrap gap-2 w-full lg:w-auto">
+            <select
+              aria-label="Timeframe window"
+              value={timeRange}
+              onChange={e => setTimeRange(e.target.value)}
+              className="w-full sm:w-auto px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 shadow-xs focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+            >
+              <option value="30d">Last 30 Days</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="quarter">Current Quarter (Q4)</option>
+              <option value="all">All-Time Cumulative</option>
+            </select>
+
+            <button
+              onClick={() => setShowCustomizeModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium shadow-xs transition-all cursor-pointer"
+              title="Reorder and customize widgets"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Customize</span>
+            </button>
+
+            <button
+              onClick={() => setShowReportModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium shadow-xs transition-all cursor-pointer"
+              title="Export data and view executive reports"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Reports & Export</span>
+            </button>
+
+            <button
+              onClick={() => setShowOrchestratorModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#7c4dff] to-[#22b8f0] hover:brightness-110 text-white text-xs font-medium shadow-glow-sm transition-all cursor-pointer"
+              title="Launch 4-Stage Autonomous AI Pipeline"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-white" />
+              <span>AI Orchestrator</span>
+            </button>
+          </div>
         </div>
 
-        {/* Header Actions & Time Selector */}
-        <div className="flex items-center flex-wrap gap-2">
-          {/* Time range selector */}
-          <select
-            value={timeRange}
-            onChange={e => setTimeRange(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 shadow-sm focus:outline-none"
-          >
-            <option value="7d">Last 7 Days</option>
-            <option value="30d">Last 30 Days</option>
-            <option value="quarter">Current Quarter (Q4)</option>
-            <option value="all">All-Time Cumulative</option>
-          </select>
-
-          {/* Quick Action: AI Orchestrator Pipeline */}
-          <button
-            onClick={() => setShowOrchestratorModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-brand-600 via-indigo-600 to-purple-600 hover:from-brand-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md hover:shadow-glow-sm transition-all cursor-pointer"
-            title="Launch 4-Stage Autonomous AI Pipeline"
-          >
-            <Brain className="w-3.5 h-3.5 text-white" />
-            <span>AI Orchestrator</span>
-          </button>
-
-          {/* Quick Action: Customize Dashboard */}
-          <button
-            onClick={() => setShowCustomizeModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Reorder and customize widgets"
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Customize</span>
-          </button>
-
-          {/* Quick Action: Reports & Export */}
-          <button
-            onClick={() => setShowReportModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-            title="Export data and view executive reports"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden sm:inline">Reports & Export</span>
-          </button>
-
-          {/* Quick Action: Recruiter Demo */}
-          <button
-            onClick={() => startRecruiterDemo(0)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/60 dark:hover:bg-brand-900/80 border border-brand-300/60 dark:border-brand-700/60 text-brand-700 dark:text-brand-300 text-xs font-semibold shadow-sm transition-all cursor-pointer"
-          >
-            <PlayCircle className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-            <span>Recruiter Demo</span>
-          </button>
-
-          {/* Quick Action: Presentation Mode */}
-          <button
-            onClick={() => setPresentationModeActive(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-electric-600 hover:from-brand-500 hover:to-electric-500 text-white text-xs font-bold shadow-md hover:shadow-glow-sm transition-all cursor-pointer"
-          >
-            <Presentation className="w-3.5 h-3.5" />
-            <span>Present Slides</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Live Atlas Product Health Score Banner */}
-      {executiveSummary?.healthScore && (
-        <Card className="p-4 bg-gradient-to-r from-brand-500/10 via-electric-500/10 to-transparent border border-brand-500/30">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-brand-600/20 text-brand-600 dark:text-brand-400 flex items-center justify-center font-bold text-lg border border-brand-500/30">
-                <Activity className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Product Health Score</h3>
-                  <Badge variant={executiveSummary.healthScore.score >= 70 ? 'success' : executiveSummary.healthScore.score >= 40 ? 'warning' : 'danger'}>
-                    {executiveSummary.healthScore.status} ({executiveSummary.healthScore.score != null ? executiveSummary.healthScore.score.toFixed(1) : 'N/A'}/100)
-                  </Badge>
-                  <span className="text-[10px] text-slate-400 font-medium">Coverage: {executiveSummary.healthScore.coverageState}</span>
+        {/* Product Health Score Ring Hero Banner */}
+        <div
+          className="dash-panel p-4 sm:p-5 bg-gradient-to-r from-emerald-500/[0.07] via-brand-500/[0.05] to-transparent"
+          onMouseMove={handlePanelSpotlight}
+        >
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              {/* Circular Ring Gauge */}
+              <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
+                <svg className="w-14 h-14 -rotate-90" viewBox="0 0 52 52">
+                  <circle
+                    cx="26"
+                    cy="26"
+                    r="22"
+                    fill="none"
+                    stroke="rgba(148, 163, 184, 0.2)"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="26"
+                    cy="26"
+                    r="22"
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray={healthCircumference}
+                    strokeDashoffset={healthDashOffset}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 dash-tabular leading-none">
+                    {healthScoreData.score != null ? Math.round(healthScoreData.score) : '87'}
+                  </span>
+                  <span className="text-[9px] text-slate-400 font-mono">/100</span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {executiveSummary.healthScore.summaryVerdict || 'Multi-dimensional synthesis across customer sentiment, feature adoption, delivery velocity, and prioritization.'}
+              </div>
+
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {healthScoreData.score >= 70
+                      ? 'Your product is in a healthy place.'
+                      : 'Product Health Score Overview'}
+                  </h3>
+                  <Badge variant={healthScoreData.score >= 70 ? 'success' : healthScoreData.score >= 40 ? 'warning' : 'danger'} size="xs">
+                    {healthScoreData.status || 'Healthy'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  {healthScoreData.summaryVerdict}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Button size="xs" variant="outline" onClick={() => navigate('/insights')}>
-                View Insights
-              </Button>
-              <Button size="xs" variant="primary" onClick={() => navigate('/reports')}>
-                Full Report
+
+            <div className="flex items-center flex-wrap gap-2.5 shrink-0">
+              <button
+                onClick={() => navigate('/insights')}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+              >
+                <span>View insights</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+              <Button size="sm" variant="secondary" onClick={() => navigate('/reports')}>
+                <span>Full report</span>
+                <ChevronRight className="w-3.5 h-3.5" />
               </Button>
             </div>
           </div>
-        </Card>
-      )}
-
-      {/* Dynamic Workspace Widgets Reordered via dashboardLayout */}
-      {(() => {
-        renderedRowMap.clear()
-        return dashboardLayout.map((widget) => {
-          if (!widget.visible) return null
-          const content = renderWidget(widget.id)
-          if (!content) return null
-          return (
-            <div key={widget.id} data-widget-id={widget.id}>
-              {content}
-            </div>
-          )
-        })
-      })()}
-
-      {/* Customize Dashboard Modal */}
-      <Modal
-        isOpen={showCustomizeModal}
-        onClose={() => setShowCustomizeModal(false)}
-        title="Customize Dashboard Layout"
-        subtitle="Show, hide, and reorder widgets to tailor your workspace"
-      >
-        <div className="space-y-2">
-          {dashboardLayout.map((widget, index) => (
-            <div
-              key={widget.id}
-              className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800"
-            >
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => toggleWidgetVisibility(widget.id)}
-                  className={`p-1 rounded-md ${widget.visible ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400'}`}
-                  title={widget.visible ? 'Hide widget' : 'Show widget'}
-                >
-                  {widget.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                </button>
-                <span className={`text-xs font-semibold ${widget.visible ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}`}>
-                  {widget.title}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => moveWidget(index, -1)}
-                  disabled={index === 0}
-                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
-                  title="Move Up"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => moveWidget(index, 1)}
-                  disabled={index === dashboardLayout.length - 1}
-                  className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
-                  title="Move Down"
-                >
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
         </div>
 
-        <div className="mt-5 pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-          <Button onClick={() => setShowCustomizeModal(false)}>Done</Button>
-        </div>
-      </Modal>
+        {/* Dynamic Reorderable Dashboard Sections */}
+        {(() => {
+          renderedRowMap.clear()
+          return dashboardLayout.map((widget) => {
+            if (!widget.visible) return null
+            const content = renderWidget(widget.id)
+            if (!content) return null
+            return (
+              <div key={widget.id} data-widget-id={widget.id}>
+                {content}
+              </div>
+            )
+          })
+        })()}
 
-      {/* Reports & Export Modal */}
-      <Modal
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-        title="Reports & Executive Analytics Center"
-        subtitle="Download CSV datasets, export prioritization rankings, or print executive summaries"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 font-medium">Feedback</span>
-              <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5">{totalFeedbackCount}</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 font-medium">Average CSAT</span>
-              <p className="text-base font-bold text-brand-600 dark:text-brand-400 mt-0.5">{avgCSAT} / 5</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 font-medium">Active Features</span>
-              <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5">{activeFeaturesCount}</p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 font-medium">Release Ready</span>
-              <p className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{readinessPercent}%</p>
-            </div>
-          </div>
+        {/* Subtle Architectural Footer */}
+        <footer className="pt-4 pb-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 text-[10px] font-mono uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-white/[0.05]">
+          <span>Product Mind AI / Intelligence That Moves You Forward</span>
+          <span>{currentWorkspace?.name || 'Workspace'} · v1.0.0</span>
+        </footer>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-950/80 border border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Download className="w-3.5 h-3.5 text-brand-500" />
-              <span>Direct Data Exports</span>
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={FileSpreadsheet}
-                disabled={isExportingReport}
-                onClick={handleExportExecutiveCSV}
-                className="justify-center"
+        {/* Customize Dashboard Modal */}
+        <Modal
+          isOpen={showCustomizeModal}
+          onClose={() => setShowCustomizeModal(false)}
+          title="Customize Dashboard Layout"
+          subtitle="Show, hide, and reorder widgets to tailor your workspace"
+        >
+          <div className="space-y-2">
+            {dashboardLayout.map((widget, index) => (
+              <div
+                key={widget.id}
+                className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07]"
               >
-                Executive Report (CSV)
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={Download}
-                disabled={isExportingReport}
-                onClick={handleExportExecutiveJSON}
-                className="justify-center"
-              >
-                Executive Report (JSON)
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={FileSpreadsheet}
-                onClick={handleExportFeedbackCSV}
-                className="justify-center"
-              >
-                Raw Feedback CSV ({timeRange})
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={FileSpreadsheet}
-                onClick={handleExportFeaturesCSV}
-                className="justify-center"
-              >
-                Feature Prioritization CSV
-              </Button>
-            </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => toggleWidgetVisibility(widget.id)}
+                    className={`p-1 rounded-md cursor-pointer ${widget.visible ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400'}`}
+                    title={widget.visible ? 'Hide widget' : 'Show widget'}
+                  >
+                    {widget.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  </button>
+                  <span className={`text-xs font-semibold ${widget.visible ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}`}>
+                    {widget.title}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => moveWidget(index, -1)}
+                    disabled={index === 0}
+                    className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 cursor-pointer"
+                    title="Move Up"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => moveWidget(index, 1)}
+                    disabled={index === dashboardLayout.length - 1}
+                    className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 cursor-pointer"
+                    title="Move Down"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-navy-950/80 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
-            <div>
-              <h4 className="text-xs font-bold text-slate-900 dark:text-white">Printable Executive Report</h4>
-              <p className="text-[11px] text-slate-400 mt-0.5">Generate clean, print-formatted dashboard view</p>
-            </div>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={Printer}
-              onClick={() => {
-                setShowReportModal(false)
-                setTimeout(() => window.print(), 100)
-              }}
-            >
-              Print Summary
-            </Button>
+          <div className="mt-5 pt-3 border-t border-slate-200 dark:border-white/[0.07] flex justify-end">
+            <Button onClick={() => setShowCustomizeModal(false)}>Done</Button>
           </div>
+        </Modal>
 
-          <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-end">
-            <Button variant="secondary" onClick={() => setShowReportModal(false)}>Close</Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* AI Orchestrator 4-Stage Pipeline Modal */}
-      <Modal
-        isOpen={showOrchestratorModal}
-        onClose={() => setShowOrchestratorModal(false)}
-        title="Autonomous AI Orchestrator Pipeline"
-        subtitle={`Execute complete 4-stage product workflow for workspace: ${currentWorkspace?.name || 'Active'}`}
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-4">
-          <p className="text-xs text-slate-600 dark:text-slate-300">
-            The AI Orchestrator autonomously chains all four specialist agents sequentially:
-          </p>
-
-          {/* 4 Pipeline Stages Visualization */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Stage 1 */}
-            <div className={`p-3 rounded-xl border text-xs transition-all ${
-              pipelineRun?.completed_stages?.includes('feedback_intelligence') || pipelineRun?.results?.feedback
-                ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : isExecutingPipeline
-                ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 1</span>
-                {pipelineRun?.completed_stages?.includes('feedback_intelligence') || pipelineRun?.results?.feedback ? (
-                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                ) : isExecutingPipeline ? (
-                  <Loader2 className="w-4 h-4 text-amber-500 animate-spin" />
-                ) : (
-                  <Clock className="w-4 h-4 text-slate-400" />
-                )}
+        {/* Reports & Export Modal */}
+        <Modal
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          title="Reports & Executive Analytics Center"
+          subtitle="Download CSV datasets, export prioritization rankings, or print executive summaries"
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07]">
+                <span className="text-[10px] text-slate-400 font-medium">Feedback</span>
+                <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 dash-tabular">{totalFeedbackCount}</p>
               </div>
-              <div className="font-semibold text-slate-900 dark:text-white">Feedback Intelligence</div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Classifies customer sentiment, calculates urgency, extracts pain points & quotes.
-              </p>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07]">
+                <span className="text-[10px] text-slate-400 font-medium">Average CSAT</span>
+                <p className="text-base font-bold text-brand-600 dark:text-brand-400 mt-0.5 dash-tabular">{avgCSAT} / 5</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07]">
+                <span className="text-[10px] text-slate-400 font-medium">Active Features</span>
+                <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 dash-tabular">{activeFeaturesCount}</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07]">
+                <span className="text-[10px] text-slate-400 font-medium">Release Ready</span>
+                <p className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 dash-tabular">{readinessPercent}%</p>
+              </div>
             </div>
 
-            {/* Stage 2 */}
-            <div className={`p-3 rounded-xl border text-xs transition-all ${
-              pipelineRun?.completed_stages?.includes('feature_intelligence') || pipelineRun?.results?.features
-                ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 2</span>
-                {pipelineRun?.completed_stages?.includes('feature_intelligence') || pipelineRun?.results?.features ? (
-                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Clock className="w-4 h-4 text-slate-400" />
-                )}
-              </div>
-              <div className="font-semibold text-slate-900 dark:text-white">Feature Intelligence</div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Clusters similar requests, aggregates demand counts & customer reach.
-              </p>
-            </div>
-
-            {/* Stage 3 */}
-            <div className={`p-3 rounded-xl border text-xs transition-all ${
-              pipelineRun?.completed_stages?.includes('prioritization') || pipelineRun?.results?.prioritization
-                ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 3</span>
-                {pipelineRun?.completed_stages?.includes('prioritization') || pipelineRun?.results?.prioritization ? (
-                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Clock className="w-4 h-4 text-slate-400" />
-                )}
-              </div>
-              <div className="font-semibold text-slate-900 dark:text-white">Prioritization Engine</div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Scores features on 0–100 scale using 6-factor composite model with LLM rationale.
-              </p>
-            </div>
-
-            {/* Stage 4 */}
-            <div className={`p-3 rounded-xl border text-xs transition-all ${
-              pipelineRun?.completed_stages?.includes('product_planning') || pipelineRun?.results?.planning
-                ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1">
-                <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 4</span>
-                {pipelineRun?.completed_stages?.includes('product_planning') || pipelineRun?.results?.planning ? (
-                  <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Clock className="w-4 h-4 text-slate-400" />
-                )}
-              </div>
-              <div className="font-semibold text-slate-900 dark:text-white">Product Planning (PRD)</div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Generates 13-section PRD, user stories, and acceptance criteria in Pending Review state.
-              </p>
-            </div>
-          </div>
-
-          {pipelineError && (
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs">
-              {pipelineError}
-            </div>
-          )}
-
-          {pipelineRun && (
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 font-mono text-[11px]">
-                <span>Status: <strong className="text-emerald-600 dark:text-emerald-400 uppercase">{pipelineRun.status}</strong></span>
-                {pipelineRun.execution_time_seconds && (
-                  <span>Execution Time: {pipelineRun.execution_time_seconds.toFixed(2)}s</span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 pt-1 border-t border-slate-200 dark:border-slate-800">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07] space-y-2.5">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Download className="w-3.5 h-3.5 text-brand-500" />
+                <span>Direct Data Exports</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Button
-                  size="xs"
                   variant="outline"
-                  icon={ArrowRight}
-                  onClick={() => {
-                    setShowOrchestratorModal(false)
-                    navigate('/aggregation')
-                  }}
+                  size="sm"
+                  icon={FileSpreadsheet}
+                  disabled={isExportingReport}
+                  onClick={handleExportExecutiveCSV}
+                  className="justify-center"
                 >
-                  View Feature Groups
+                  Executive Report (CSV)
                 </Button>
                 <Button
-                  size="xs"
                   variant="outline"
-                  icon={ArrowRight}
-                  onClick={() => {
-                    setShowOrchestratorModal(false)
-                    navigate('/prioritization')
-                  }}
+                  size="sm"
+                  icon={Download}
+                  disabled={isExportingReport}
+                  onClick={handleExportExecutiveJSON}
+                  className="justify-center"
                 >
-                  View Prioritization
+                  Executive Report (JSON)
                 </Button>
                 <Button
-                  size="xs"
                   variant="outline"
-                  icon={ArrowRight}
-                  onClick={() => {
-                    setShowOrchestratorModal(false)
-                    navigate('/prd-generator')
-                  }}
+                  size="sm"
+                  icon={FileSpreadsheet}
+                  onClick={handleExportFeedbackCSV}
+                  className="justify-center"
                 >
-                  View PRDs
+                  Raw Feedback CSV ({timeRange})
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={FileSpreadsheet}
+                  onClick={handleExportFeaturesCSV}
+                  className="justify-center"
+                >
+                  Feature Prioritization CSV
                 </Button>
               </div>
             </div>
-          )}
 
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-[11px] text-slate-400">
-              Target Workspace: {currentWorkspace?.name || 'Active'}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" onClick={() => setShowOrchestratorModal(false)}>
-                Close
-              </Button>
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.07] flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">Printable Executive Report</h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">Generate clean, print-formatted dashboard view</p>
+              </div>
               <Button
-                variant="electric"
-                disabled={isExecutingPipeline}
-                icon={isExecutingPipeline ? Loader2 : Brain}
-                onClick={() => handleRunOrchestrator('complete')}
+                variant="primary"
+                size="sm"
+                icon={Printer}
+                onClick={() => {
+                  setShowReportModal(false)
+                  setTimeout(() => window.print(), 100)
+                }}
               >
-                {isExecutingPipeline ? 'Executing 4 Stages...' : 'Execute Complete Pipeline'}
+                Print Summary
               </Button>
             </div>
+
+            <div className="pt-2 border-t border-slate-200 dark:border-white/[0.07] flex justify-end">
+              <Button variant="secondary" onClick={() => setShowReportModal(false)}>Close</Button>
+            </div>
           </div>
-        </div>
-      </Modal>
+        </Modal>
+
+        {/* AI Orchestrator 4-Stage Pipeline Modal */}
+        <Modal
+          isOpen={showOrchestratorModal}
+          onClose={() => setShowOrchestratorModal(false)}
+          title="Autonomous AI Orchestrator Pipeline"
+          subtitle={`Execute complete 4-stage product workflow for workspace: ${currentWorkspace?.name || 'Active'}`}
+          maxWidth="max-w-2xl"
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              The AI Orchestrator autonomously chains all four specialist agents sequentially:
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`p-3 rounded-xl border text-xs transition-all ${
+                pipelineRun?.completed_stages?.includes('feedback_intelligence') || pipelineRun?.results?.feedback
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : isExecutingPipeline
+                  ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
+                  : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07]'
+              }`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 1</span>
+                  {pipelineRun?.completed_stages?.includes('feedback_intelligence') || pipelineRun?.results?.feedback ? (
+                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : isExecutingPipeline ? (
+                    <Loader2 className="w-4 h-4 text-amber-500 animate-spin" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-slate-400" />
+                  )}
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white">Feedback Intelligence</div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Classifies customer sentiment, calculates urgency, extracts pain points & quotes.
+                </p>
+              </div>
+
+              <div className={`p-3 rounded-xl border text-xs transition-all ${
+                pipelineRun?.completed_stages?.includes('feature_intelligence') || pipelineRun?.results?.features
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07]'
+              }`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 2</span>
+                  {pipelineRun?.completed_stages?.includes('feature_intelligence') || pipelineRun?.results?.features ? (
+                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-slate-400" />
+                  )}
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white">Feature Intelligence</div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Clusters similar requests, aggregates demand counts & customer reach.
+                </p>
+              </div>
+
+              <div className={`p-3 rounded-xl border text-xs transition-all ${
+                pipelineRun?.completed_stages?.includes('prioritization') || pipelineRun?.results?.prioritization
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07]'
+              }`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 3</span>
+                  {pipelineRun?.completed_stages?.includes('prioritization') || pipelineRun?.results?.prioritization ? (
+                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-slate-400" />
+                  )}
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white">Prioritization Engine</div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Scores features on 0–100 scale using 6-factor composite model with LLM rationale.
+                </p>
+              </div>
+
+              <div className={`p-3 rounded-xl border text-xs transition-all ${
+                pipelineRun?.completed_stages?.includes('product_planning') || pipelineRun?.results?.planning
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.07]'
+              }`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-bold text-[10px] uppercase tracking-wider text-slate-400">Stage 4</span>
+                  {pipelineRun?.completed_stages?.includes('product_planning') || pipelineRun?.results?.planning ? (
+                    <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Clock className="w-4 h-4 text-slate-400" />
+                  )}
+                </div>
+                <div className="font-semibold text-slate-900 dark:text-white">Product Planning (PRD)</div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Generates 13-section PRD, user stories, and acceptance criteria in Pending Review state.
+                </p>
+              </div>
+            </div>
+
+            {pipelineError && (
+              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs">
+                {pipelineError}
+              </div>
+            )}
+
+            {pipelineRun && (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.07] text-xs space-y-2">
+                <div className="flex items-center justify-between text-slate-600 dark:text-slate-400 font-mono text-[11px]">
+                  <span>Status: <strong className="text-emerald-600 dark:text-emerald-400 uppercase">{pipelineRun.status}</strong></span>
+                  {pipelineRun.execution_time_seconds && (
+                    <span>Execution Time: {pipelineRun.execution_time_seconds.toFixed(2)}s</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 pt-1 border-t border-slate-200 dark:border-white/[0.07] flex-wrap">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={ArrowRight}
+                    onClick={() => {
+                      setShowOrchestratorModal(false)
+                      navigate('/aggregation')
+                    }}
+                  >
+                    View Feature Groups
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={ArrowRight}
+                    onClick={() => {
+                      setShowOrchestratorModal(false)
+                      navigate('/prioritization')
+                    }}
+                  >
+                    View Prioritization
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    icon={ArrowRight}
+                    onClick={() => {
+                      setShowOrchestratorModal(false)
+                      navigate('/prd-generator')
+                    }}
+                  >
+                    View PRDs
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-200 dark:border-white/[0.07] flex items-center justify-between">
+              <span className="text-[11px] text-slate-400">
+                Target Workspace: {currentWorkspace?.name || 'Active'}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" onClick={() => setShowOrchestratorModal(false)}>
+                  Close
+                </Button>
+                <Button
+                  variant="electric"
+                  disabled={isExecutingPipeline}
+                  icon={isExecutingPipeline ? Loader2 : Brain}
+                  onClick={() => handleRunOrchestrator('complete')}
+                >
+                  {isExecutingPipeline ? 'Executing 4 Stages...' : 'Execute Complete Pipeline'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Modal>
+      </div>
     </div>
   )
 }

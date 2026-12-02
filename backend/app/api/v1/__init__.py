@@ -19,6 +19,8 @@ from app.api.v1.endpoints import (
     copilot,
     roadmap,
     reports,
+    search,
+    notifications,
 )
 
 api_router = APIRouter()
@@ -66,4 +68,10 @@ api_router.include_router(roadmap.router)
 
 # Executive Reporting, Intelligence Summaries & Saved Reports
 api_router.include_router(reports.router)
+
+# Global Workspace Search
+api_router.include_router(search.router)
+
+# Workspace Notifications
+api_router.include_router(notifications.router)
 

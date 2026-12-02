@@ -273,10 +273,22 @@ class RoadmapRepository(BaseRepository[RoadmapItem]):
             sort=sort or [("startDate", 1), ("targetDate", 1)],
         )
 
-    async def count_by_roadmap(self, workspace_id: Any, roadmap_id: Any) -> int:
+    async def count_by_roadmap(
+        self,
+        workspace_id: Any,
+        roadmap_id: Any,
+        include_unassigned: bool = False,
+    ) -> int:
         ws_oid = self._ensure_object_id(workspace_id)
         rm_oid = self._ensure_object_id(roadmap_id)
-        return await self.collection.count_documents({"workspaceId": ws_oid, "roadmapId": rm_oid})
+        if include_unassigned:
+            query = {
+                "workspaceId": ws_oid,
+                "$or": [{"roadmapId": rm_oid}, {"roadmapId": None}, {"roadmapId": {"$exists": False}}],
+            }
+        else:
+            query = {"workspaceId": ws_oid, "roadmapId": rm_oid}
+        return await self.collection.count_documents(query)
 
     async def update_with_optimistic_concurrency(
         self,

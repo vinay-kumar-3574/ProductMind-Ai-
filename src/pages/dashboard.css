@@ -1,0 +1,100 @@
+/* ==========================================================================
+   ProductMind AI — Executive Intelligence Dashboard Design System
+   Dark-First OKLCH Tokens + Editorial Light Surface + Pointer Spotlights
+   ========================================================================== */
+
+.dash-root {
+  --dash-primary: oklch(0.63 0.24 292);
+  --dash-cyan: oklch(0.73 0.14 236);
+  --dash-emerald: oklch(0.72 0.155 164);
+  --dash-carmine: oklch(0.65 0.22 25);
+  --dash-amber: oklch(0.75 0.18 70);
+  --dash-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  position: relative;
+  min-height: 100%;
+}
+
+/* Viewport-wide Dynamic Cursor Spotlight */
+.dash-spotlight-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    520px circle at var(--mx, 50%) var(--my, 30%),
+    color-mix(in oklch, var(--dash-primary) 7%, transparent),
+    transparent 70%
+  );
+  transition: opacity 0.3s ease;
+}
+
+.dash-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Frosted Panel with Cursor-Aware Spotlight & Hover Lift */
+.dash-panel {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+  transition:
+    transform 0.35s var(--dash-ease),
+    box-shadow 0.35s var(--dash-ease),
+    border-color 0.35s var(--dash-ease);
+}
+
+.dark .dash-panel {
+  background: oklch(0.158 0.024 272 / 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+}
+
+.dash-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--px, 50%) var(--py, 50%),
+    color-mix(in oklch, var(--dash-primary) 11%, transparent),
+    transparent 65%
+  );
+  transition: opacity 0.35s var(--dash-ease);
+  z-index: 0;
+}
+
+.dash-panel:hover {
+  transform: translateY(-2px);
+  border-color: rgba(124, 77, 255, 0.32);
+  box-shadow: 0 12px 30px -10px rgba(124, 77, 255, 0.2);
+}
+
+.dash-panel:hover::before {
+  opacity: 1;
+}
+
+.dash-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dash-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-panel,
+  .dash-panel::before {
+    transition: none;
+    transform: none;
+  }
+}

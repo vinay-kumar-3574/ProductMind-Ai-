@@ -8,11 +8,14 @@ import {
 import { calculatePriorityScore } from '../data/scoringFormulas'
 import { createHistoryRecord, appendHistory } from '../services/historyService'
 import { feedbackService } from '../services/api/feedbackService'
+import { notificationService } from '../services/api/notificationService'
 import { isBackendConfigured } from '../services/api/apiClient'
+import { useWorkspace } from './WorkspaceContext'
 
 const AppContext = createContext(null)
 
 export function AppProvider({ children }) {
+  const { currentWorkspace } = useWorkspace()
   // Initialize all persisted states
   const [initial] = useState(() => initializeAppState())
 
@@ -35,6 +38,7 @@ export function AppProvider({ children }) {
 
   // Ephemeral UI states
   const [toasts, setToasts] = useState([])
+  const [isLoadingNotifications, setIsLoadingNotifications] = useState(false)
   const [recruiterDemoActive, setRecruiterDemoActive] = useState(false)
   const [recruiterDemoStep, setRecruiterDemoStep] = useState(0)
   const [presentationModeActive, setPresentationModeActive] = useState(false)
@@ -535,9 +539,48 @@ export function AppProvider({ children }) {
     addToast('Scenario deleted', 'warning')
   }
 
+  // Sync workspace notifications with MongoDB Atlas when live workspace is selected
+  const refreshNotifications = async (wsIdOverride = null) => {
+    const targetWsId = wsIdOverride || currentWorkspace?.id
+    if (!notificationService.isLiveWorkspace(targetWsId)) return
+    setIsLoadingNotifications(true)
+    try {
+      const res = await notificationService.listNotifications(targetWsId)
+      setNotifications(res.items)
+    } catch (err) {
+      console.warn('Failed to fetch workspace notifications:', err)
+    } finally {
+      setIsLoadingNotifications(false)
+    }
+  }
+
+  useEffect(() => {
+    const wsId = currentWorkspace?.id
+    if (!notificationService.isLiveWorkspace(wsId)) {
+      return
+    }
+    let cancelled = false
+    setIsLoadingNotifications(true)
+    notificationService.listNotifications(wsId)
+      .then((res) => {
+        if (!cancelled) {
+          setNotifications(res.items)
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn('Workspace notification sync failed:', err)
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingNotifications(false)
+      })
+    return () => { cancelled = true }
+  }, [currentWorkspace?.id])
+
   // --- NOTIFICATIONS ---
-  const addNotification = (notif) => {
-    const item = {
+  const addNotification = async (notif) => {
+    const localItem = {
       id: `notif-${Date.now()}`,
       title: notif.title,
       message: notif.message,
@@ -546,19 +589,56 @@ export function AppProvider({ children }) {
       read: false,
       link: notif.link || null,
     }
-    setNotifications(prev => [item, ...prev])
+    setNotifications(prev => [localItem, ...prev])
+
+    if (notificationService.isLiveWorkspace(currentWorkspace?.id)) {
+      try {
+        const saved = await notificationService.createNotification(currentWorkspace.id, {
+          title: notif.title,
+          message: notif.message,
+          type: notif.type || 'info',
+          link: notif.link || null,
+        })
+        if (saved?.id) {
+          setNotifications(prev => prev.map(n => (n.id === localItem.id ? saved : n)))
+        }
+      } catch (err) {
+        console.warn('Backend notification create failed:', err)
+      }
+    }
   }
 
-  const markNotificationAsRead = (id) => {
+  const markNotificationAsRead = async (id) => {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)))
+    if (notificationService.isLiveWorkspace(currentWorkspace?.id)) {
+      try {
+        await notificationService.markAsRead(currentWorkspace.id, id)
+      } catch (err) {
+        console.warn('Backend markAsRead failed:', err)
+      }
+    }
   }
 
-  const markAllNotificationsAsRead = () => {
+  const markAllNotificationsAsRead = async () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+    if (notificationService.isLiveWorkspace(currentWorkspace?.id)) {
+      try {
+        await notificationService.markAllAsRead(currentWorkspace.id)
+      } catch (err) {
+        console.warn('Backend markAllAsRead failed:', err)
+      }
+    }
   }
 
-  const clearAllNotifications = () => {
+  const clearAllNotifications = async () => {
     setNotifications([])
+    if (notificationService.isLiveWorkspace(currentWorkspace?.id)) {
+      try {
+        await notificationService.clearAll(currentWorkspace.id)
+      } catch (err) {
+        console.warn('Backend clearAll notifications failed:', err)
+      }
+    }
   }
 
   // --- REVERSIBLE UNDO ---
@@ -721,6 +801,8 @@ export function AppProvider({ children }) {
         markNotificationAsRead,
         markAllNotificationsAsRead,
         clearAllNotifications,
+        refreshNotifications,
+        isLoadingNotifications,
 
         undoAction,
 

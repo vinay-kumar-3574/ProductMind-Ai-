@@ -1,0 +1,65 @@
+{
+  "migration_id": "mig_20261126_070849_4f26dc05",
+  "status": "COMPLETED",
+  "mode": "LIVE_APPLY",
+  "created_at": "2026-11-26T07:08:49.554575+00:00",
+  "updated_at": "2026-11-26T07:08:50.139457+00:00",
+  "backup_filename": "backup_roadmap_pre_migration_20261126_064542.json",
+  "expected_initial_counts": {
+    "product_roadmaps": 1,
+    "unassigned_roadmap_items": 9
+  },
+  "apex_workspace_id": "6ae0b2f08eb7ad472c041b97",
+  "apex_default_container_id": "6b07d1f034e17cc65749df9d",
+  "planned_containers": [
+    {
+      "container_id": "6b07db017cec24af54bd8838",
+      "workspace_id": "6af17119c0c8972117cd9ce4",
+      "workspace_name": "Enterprise Product Strategy Workspace",
+      "title": "Main Product Roadmap",
+      "inserted": true
+    },
+    {
+      "container_id": "6b07db017cec24af54bd8839",
+      "workspace_id": "6af49043f41a95976f1f38ea",
+      "workspace_name": "vinay",
+      "title": "Main Product Roadmap",
+      "inserted": true
+    },
+    {
+      "container_id": "6b07db017cec24af54bd883a",
+      "workspace_id": "6b06eb38277c04a46725c3df",
+      "workspace_name": "Testing",
+      "title": "Main Product Roadmap",
+      "inserted": true
+    }
+  ],
+  "target_item_ids": [
+    "6ae0b2f08eb7ad472c041bc3",
+    "6ae0b2f08eb7ad472c041bc4",
+    "6ae0b2f08eb7ad472c041bc5",
+    "6ae0b2f08eb7ad472c041bc6",
+    "6ae0b2f08eb7ad472c041bc7",
+    "6ae0b2f08eb7ad472c041bc8",
+    "6ae0b2f08eb7ad472c041bc9",
+    "6ae0b2f08eb7ad472c041bca",
+    "6b07ca2bfeae36dab488cdba"
+  ],
+  "inserted_container_ids": [
+    "6b07db017cec24af54bd8838",
+    "6b07db017cec24af54bd8839",
+    "6b07db017cec24af54bd883a"
+  ],
+  "updated_item_ids": [
+    "6ae0b2f08eb7ad472c041bc3",
+    "6ae0b2f08eb7ad472c041bc4",
+    "6ae0b2f08eb7ad472c041bc5",
+    "6ae0b2f08eb7ad472c041bc6",
+    "6ae0b2f08eb7ad472c041bc7",
+    "6ae0b2f08eb7ad472c041bc8",
+    "6ae0b2f08eb7ad472c041bc9",
+    "6ae0b2f08eb7ad472c041bca",
+    "6b07ca2bfeae36dab488cdba"
+  ],
+  "error": null
+}

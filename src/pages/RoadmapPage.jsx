@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useWorkspace } from '../context/WorkspaceContext'
@@ -33,6 +33,7 @@ import { getActiveWorkspaceId } from '../services/api/apiClient'
 
 export function RoadmapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const incomingPromotePrdId = searchParams.get('promotePrdId')
   const activeTab = searchParams.get('tab') === 'readiness' ? 'readiness' : 'roadmap'
 
   const handleTabChange = (tab) => {
@@ -52,8 +53,9 @@ export function RoadmapPage() {
   const { currentWorkspace: contextWorkspace } = useWorkspace()
 
   // Prefer reactive WorkspaceContext; allow useApp workspace override for isolated testing
-  const currentWorkspace = appWorkspace || activeWorkspace || contextWorkspace
-  const workspaceId = currentWorkspace?.id || getActiveWorkspaceId()
+  const hasAppOverride = appWorkspace !== undefined || activeWorkspace !== undefined
+  const currentWorkspace = hasAppOverride ? (appWorkspace || activeWorkspace) : contextWorkspace
+  const workspaceId = currentWorkspace?.id || (!hasAppOverride ? getActiveWorkspaceId() : null)
 
   // ---------------------------------------------------------------------------
   // Data State (Backed by MongoDB Atlas)
@@ -62,11 +64,36 @@ export function RoadmapPage() {
   const [selectedRoadmapId, setSelectedRoadmapId] = useState('')
   const [items, setItems] = useState([])
   const [candidates, setCandidates] = useState([])
+  const [candidateError, setCandidateError] = useState(null)
 
   const [isLoading, setIsLoading] = useState(false)
   const [isLoadingCandidates, setIsLoadingCandidates] = useState(false)
   const [isPromoting, setIsPromoting] = useState(false)
   const [error, setError] = useState(null)
+
+  // Request synchronization, lifecycle tracking & cancellation
+  const isComponentMountedRef = useRef(true)
+  const candidateRequestIdRef = useRef(0)
+  const activeAbortControllerRef = useRef(null)
+  const targetPrdIdRef = useRef(null)
+  const toastedPrdIdsRef = useRef(new Set())
+  const addToastRef = useRef(addToast)
+
+  // Synchronize addToast ref without causing effect re-trigger churn
+  useEffect(() => {
+    addToastRef.current = addToast
+  }, [addToast])
+
+  // Component mount lifecycle tracking & abort cleanup
+  useEffect(() => {
+    isComponentMountedRef.current = true
+    return () => {
+      isComponentMountedRef.current = false
+      if (activeAbortControllerRef.current) {
+        activeAbortControllerRef.current.abort()
+      }
+    }
+  }, [])
 
   // View & Filter State
   const [viewMode, setViewMode] = useState('timeline') // 'timeline', 'kanban', 'list'
@@ -79,6 +106,7 @@ export function RoadmapPage() {
   const [editingItem, setEditingItem] = useState(null)
   const [showNewRoadmapModal, setShowNewRoadmapModal] = useState(false)
   const [showPromoteModal, setShowPromoteModal] = useState(false)
+  const [highlightedCandidateId, setHighlightedCandidateId] = useState(null)
 
   // Item Form state
   const [formTitle, setFormTitle] = useState('')
@@ -137,22 +165,113 @@ export function RoadmapPage() {
     }
   }, [workspaceId, selectedRoadmapId])
 
-  const loadCandidates = useCallback(async () => {
-    if (!workspaceId) return
-    setIsLoadingCandidates(true)
-    try {
-      const resp = await roadmapService.getCandidates(workspaceId)
-      setCandidates(resp?.items || [])
-    } catch (err) {
-      console.error('Failed to load roadmap candidates:', err)
-    } finally {
+  // Hardened candidate loading with request-id synchronization & timeout bounds
+  const loadCandidates = useCallback(async (targetPrdId = null) => {
+    if (!workspaceId) {
+      if (activeAbortControllerRef.current) {
+        activeAbortControllerRef.current.abort()
+        activeAbortControllerRef.current = null
+      }
+      candidateRequestIdRef.current++
+      setCandidates([])
       setIsLoadingCandidates(false)
+      setCandidateError(null)
+      return
     }
-  }, [workspaceId])
+
+    const targetWsId = workspaceId
+    const prdToHighlight = targetPrdId || targetPrdIdRef.current || incomingPromotePrdId
+    if (prdToHighlight) {
+      targetPrdIdRef.current = prdToHighlight
+      setHighlightedCandidateId(prdToHighlight)
+    }
+
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort()
+    }
+    const abortController = new AbortController()
+    activeAbortControllerRef.current = abortController
+
+    const requestId = ++candidateRequestIdRef.current
+    setIsLoadingCandidates(true)
+    setCandidateError(null)
+
+    try {
+      const resp = await roadmapService.getCandidates(targetWsId, {
+        signal: abortController.signal,
+        timeout: 15000,
+      })
+
+      if (
+        candidateRequestIdRef.current !== requestId ||
+        !isComponentMountedRef.current ||
+        workspaceId !== targetWsId
+      ) {
+        return
+      }
+
+      const candList = resp?.items || []
+      setCandidates(candList)
+
+      if (prdToHighlight) {
+        const targetCand = candList.find(c => c.prdId === prdToHighlight)
+        if (targetCand) {
+          if (!toastedPrdIdsRef.current.has(prdToHighlight)) {
+            toastedPrdIdsRef.current.add(prdToHighlight)
+            if (!targetCand.isApprovedForRoadmap) {
+              addToastRef.current?.(`PRD '${targetCand.prdTitle || targetCand.title}' is currently '${targetCand.prdStatus || 'Pending Review'}'. It must be Approved in PRD Studio before committing to the roadmap.`, 'warning')
+            } else {
+              addToastRef.current?.(`Ready to commit approved PRD '${targetCand.prdTitle || targetCand.title}' to roadmap!`, 'info')
+            }
+          }
+        } else if (!toastedPrdIdsRef.current.has(prdToHighlight)) {
+          toastedPrdIdsRef.current.add(prdToHighlight)
+          addToastRef.current?.(`PRD candidate '${prdToHighlight}' was not found in this workspace.`, 'warning')
+        }
+
+        // Clean up promotePrdId query parameter cleanly without altering tab or re-triggering
+        setSearchParams(prev => {
+          const next = new URLSearchParams(prev)
+          next.delete('promotePrdId')
+          return next
+        }, { replace: true })
+      }
+    } catch (err) {
+      if (
+        candidateRequestIdRef.current !== requestId ||
+        !isComponentMountedRef.current ||
+        workspaceId !== targetWsId
+      ) {
+        return
+      }
+      if (err?.name === 'AbortError') {
+        return // Cancelled by newer request or workspace switch
+      }
+      console.error('Failed to load roadmap candidates:', err)
+      setCandidateError(err?.message || 'Failed to retrieve workspace candidates.')
+    } finally {
+      if (
+        candidateRequestIdRef.current === requestId &&
+        isComponentMountedRef.current &&
+        workspaceId === targetWsId
+      ) {
+        setIsLoadingCandidates(false)
+      }
+    }
+  }, [workspaceId, incomingPromotePrdId, setSearchParams])
 
   useEffect(() => {
     loadRoadmapsAndItems()
   }, [loadRoadmapsAndItems])
+
+  // Automatically handle incoming promotePrdId from Module 7 PRD Studio
+  useEffect(() => {
+    if (!incomingPromotePrdId || !workspaceId) return
+    if (targetPrdIdRef.current === incomingPromotePrdId && candidates.length > 0) return
+
+    setShowPromoteModal(true)
+    loadCandidates(incomingPromotePrdId)
+  }, [incomingPromotePrdId, workspaceId, loadCandidates])
 
   // Refetch when active roadmap selection changes
   const handleRoadmapChange = async (e) => {
@@ -175,6 +294,11 @@ export function RoadmapPage() {
   // Promotion of Approved PRD
   // ---------------------------------------------------------------------------
   const handlePromotePRD = async (cand) => {
+    if (cand.isFullyCommitted) {
+      addToast(`PRD '${cand.prdTitle || cand.title}' is already fully committed to the roadmap.`, 'info')
+      return
+    }
+
     if (!cand.isApprovedForRoadmap) {
       addToast(`PRD '${cand.prdTitle || cand.title}' is not Approved. Status is '${cand.prdStatus || 'None'}'. Only approved PRDs can be committed.`, 'error')
       return
@@ -186,7 +310,16 @@ export function RoadmapPage() {
         prdId: cand.prdId,
         roadmapId: selectedRoadmapId || undefined,
       })
-      addToast(resp?.message || `Successfully committed '${cand.prdTitle}' to roadmap!`, 'success')
+      addToast(resp?.message || `Successfully committed '${cand.prdTitle || cand.title}' to roadmap!`, 'success')
+      // Close modal and clear highlight
+      setShowPromoteModal(false)
+      setHighlightedCandidateId(null)
+
+      // If backend created or returned a target roadmap container, select it
+      if (resp?.roadmapId && resp.roadmapId !== selectedRoadmapId) {
+        setSelectedRoadmapId(resp.roadmapId)
+      }
+
       // Refresh items and candidates
       await loadRoadmapsAndItems()
       await loadCandidates()
@@ -344,6 +477,19 @@ export function RoadmapPage() {
   const readyCandidatesCount = useMemo(() => {
     return candidates.filter(c => c.isApprovedForRoadmap && !c.isFullyCommitted).length
   }, [candidates])
+
+  // Sort candidate list to prioritize targeted PRD and approved candidates at top
+  const sortedCandidates = useMemo(() => {
+    return [...candidates].sort((a, b) => {
+      if (highlightedCandidateId) {
+        if (a.prdId === highlightedCandidateId) return -1
+        if (b.prdId === highlightedCandidateId) return 1
+      }
+      if (a.isApprovedForRoadmap && !b.isApprovedForRoadmap) return -1
+      if (!a.isApprovedForRoadmap && b.isApprovedForRoadmap) return 1
+      return 0
+    })
+  }, [candidates, highlightedCandidateId])
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -750,17 +896,34 @@ export function RoadmapPage() {
                   <RefreshCw className="w-5 h-5 animate-spin mx-auto text-brand-500 mb-2" />
                   <span>Scanning workspace for feature groups and PRD candidates...</span>
                 </div>
+              ) : candidateError ? (
+                <div className="p-6 text-center text-xs">
+                  <AlertCircle className="w-6 h-6 text-rose-500 mx-auto mb-2" />
+                  <p className="text-rose-600 dark:text-rose-400 font-semibold mb-3">{candidateError}</p>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => loadCandidates(targetPrdIdRef.current)}
+                  >
+                    Retry Scanning
+                  </Button>
+                </div>
               ) : candidates.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-400">
                   No feature groups or PRDs found in this workspace. Generate PRDs first in the PRD Studio.
                 </div>
               ) : (
-                candidates.map((cand, idx) => {
+                sortedCandidates.map((cand, idx) => {
                   const isApproved = cand.isApprovedForRoadmap
+                  const isTargeted = Boolean(highlightedCandidateId && cand.prdId === highlightedCandidateId)
                   return (
                     <div
                       key={cand.prdId || cand.featureGroupId || idx}
-                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/50 space-y-2"
+                      className={`p-3.5 rounded-xl border transition-all space-y-2 ${
+                        isTargeted
+                          ? 'border-brand-500 bg-brand-50/20 dark:bg-brand-950/20 ring-2 ring-brand-500/50 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-navy-950/50'
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -768,16 +931,25 @@ export function RoadmapPage() {
                             <span className="text-xs font-bold text-slate-900 dark:text-white">
                               {cand.prdTitle || cand.title}
                             </span>
+                            {isTargeted && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-500 text-white shadow-xs">
+                                Selected Target
+                              </span>
+                            )}
                             {cand.prdStatus && (
                               <Badge variant={isApproved ? 'success' : 'default'} size="xs">
                                 PRD: {cand.prdStatus}
                               </Badge>
                             )}
-                            {cand.isFullyCommitted && (
+                            {cand.isFullyCommitted ? (
                               <Badge variant="brand" size="xs">
-                                Already Committed
+                                Committed
                               </Badge>
-                            )}
+                            ) : cand.existingRoadmapItemIds?.length > 0 ? (
+                              <Badge variant="warning" size="xs">
+                                Partially Committed ({cand.existingRoadmapItemIds.length}/{cand.roadmapRecommendations?.length || cand.existingRoadmapItemIds.length})
+                              </Badge>
+                            ) : null}
                           </div>
                           {cand.description && (
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
@@ -788,7 +960,18 @@ export function RoadmapPage() {
 
                         {/* Promotion Action */}
                         <div>
-                          {isApproved ? (
+                          {cand.isFullyCommitted ? (
+                            <Button
+                              size="xs"
+                              variant="secondary"
+                              icon={Check}
+                              disabled
+                              className="opacity-75 cursor-not-allowed text-emerald-600 dark:text-emerald-400"
+                              title="All deliverables for this approved PRD are already committed to the roadmap."
+                            >
+                              Committed
+                            </Button>
+                          ) : isApproved ? (
                             <Button
                               size="xs"
                               variant="primary"
@@ -800,10 +983,10 @@ export function RoadmapPage() {
                             </Button>
                           ) : (
                             <span
-                              className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 bg-slate-200/50 dark:bg-slate-800 px-2 py-1 rounded"
-                              title="Strict rule: Only Approved PRDs can be committed to the roadmap."
+                              className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded flex items-center gap-1"
+                              title="Strict rule: Only Approved PRDs can be committed to the roadmap. Approve this PRD in PRD Studio first."
                             >
-                              <Lock className="w-3 h-3 text-slate-400" />
+                              <Lock className="w-3 h-3 text-amber-500" />
                               Approval Required
                             </span>
                           )}

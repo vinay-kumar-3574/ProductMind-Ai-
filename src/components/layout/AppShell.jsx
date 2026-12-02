@@ -14,6 +14,7 @@ import { useApp } from '../../context/AppContext'
 export function AppShell() {
   const { introSeen, setIntroSeen } = useApp()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
@@ -33,6 +34,7 @@ export function AppShell() {
       } else if (e.key === 'Escape') {
         setSearchOpen(false)
         setCommandPaletteOpen(false)
+        setMobileMenuOpen(false)
       }
     }
 
@@ -41,27 +43,44 @@ export function AppShell() {
   }, [])
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100">
+    <div
+      className={`pm-app-shell bg-slate-50 text-slate-900 dark:bg-[#0b0e17] dark:text-slate-100 ${
+        sidebarCollapsed ? 'collapsed' : ''
+      } ${mobileMenuOpen ? 'mobile-open' : ''}`}
+    >
       {/* Cinematic Intro Animation on first visit or when replayed */}
       {!introSeen && (
         <CinematicTitleIntro onComplete={() => setIntroSeen(true)} />
       )}
 
-      {/* Persistent Collapsible Sidebar */}
-      <Sidebar collapsed={sidebarCollapsed} setCollapsed={setSidebarCollapsed} />
+      {/* Persistent Fixed Glassmorphism Sidebar */}
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        setCollapsed={setSidebarCollapsed}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="pm-mobile-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
       {/* Main Content Area */}
-      <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
+      <div className="pm-main-shell">
         <TopNavbar
           onOpenSearch={() => setSearchOpen(true)}
-          onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+          onOpenMobileMenu={() => setMobileMenuOpen(prev => !prev)}
         />
 
         {/* Recruiter Demonstration Interactive Bar */}
         <RecruiterDemoBar />
 
         {/* Page Viewport */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>

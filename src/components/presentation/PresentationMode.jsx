@@ -7,7 +7,6 @@ import {
   Maximize2,
   Minimize2,
   Printer,
-  Sparkles,
   BarChart3,
   TrendingUp,
   ShieldAlert,
@@ -17,6 +16,7 @@ import {
   FlaskConical,
   ShieldCheck,
 } from 'lucide-react'
+import { BrandLogo } from '../common/BrandLogo'
 import {
   ResponsiveContainer,
   BarChart,
@@ -129,10 +129,8 @@ export function PresentationMode() {
     <div className="fixed inset-0 z-50 flex flex-col bg-navy-950 text-white select-none overflow-hidden animate-fadeIn">
       {/* Top Bar */}
       <header className="h-14 px-6 flex items-center justify-between border-b border-slate-800 bg-navy-900/60 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-brand-600 to-electric-600 flex items-center justify-center text-white text-xs font-black shadow-glow-sm">
-            <Sparkles className="w-4 h-4" />
-          </div>
+        <div className="brand flex items-center gap-3">
+          <BrandLogo size={30} />
           <div>
             <h2 className="text-sm font-bold text-white tracking-tight">Product Mind AI • Executive Presentation</h2>
             <p className="text-[11px] text-slate-400">Product Intelligence Workspace</p>
@@ -187,7 +185,10 @@ export function PresentationMode() {
         {/* Slide 1: Overview */}
         {currentSlide === 0 && (
           <div className="text-center space-y-6 animate-fadeIn">
-            <span className="text-xs uppercase font-extrabold tracking-widest px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">
+            <div className="brand flex justify-center">
+              <BrandLogo size={56} />
+            </div>
+            <span className="inline-block text-xs uppercase font-extrabold tracking-widest px-3 py-1 rounded-full bg-brand-500/20 text-brand-300 border border-brand-500/30">
               Executive Briefing Deck
             </span>
             <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white">

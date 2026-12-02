@@ -42,6 +42,7 @@ class Collections:
     # Reporting & Audit
     SAVED_REPORTS = "saved_reports"
     AUDIT_LOGS = "audit_logs"
+    NOTIFICATIONS = "notifications"
 
     # AI Orchestration Persistence (stored in Atlas alongside the 23 canonical collections)
     ORCHESTRATOR_RUNS = "orchestrator_runs"

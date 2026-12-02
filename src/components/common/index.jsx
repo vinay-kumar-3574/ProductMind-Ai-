@@ -122,3 +122,4 @@ export {
   AIClassificationCard,
 } from './ApiStatus'
 export { MarkdownRenderer } from './MarkdownRenderer'
+export { BrandLogo } from './BrandLogo'

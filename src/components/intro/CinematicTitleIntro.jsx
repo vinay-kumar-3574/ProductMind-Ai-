@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { useApp } from '../../context/AppContext'
 import { useTheme } from '../../context/ThemeContext'
 import { Sparkles, ArrowRight } from 'lucide-react'
+import { BrandLogo } from '../common/BrandLogo'
 
 export function CinematicTitleIntro({ onComplete }) {
   const { setIntroSeen } = useApp()
@@ -139,6 +140,16 @@ export function CinematicTitleIntro({ onComplete }) {
 
         {/* Center Title Content */}
         <div className="relative z-10 flex flex-col items-center text-center px-4 max-w-4xl">
+          {/* Animated Brand Mark */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+            className="brand mb-5"
+          >
+            <BrandLogo size={56} />
+          </motion.div>
+
           {/* Badge */}
           <motion.div
             initial={{ opacity: 0, y: -10 }}

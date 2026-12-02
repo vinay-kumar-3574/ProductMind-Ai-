@@ -1,13 +1,14 @@
 import React, { useState } from 'react'
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { Eye, EyeOff, ArrowRight, ShieldAlert, Lock, UserPlus } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
-import { Sparkles, Eye, EyeOff, Lock, Mail, ArrowRight, ShieldAlert, CheckCircle2, UserCheck } from 'lucide-react'
 import { isBackendConfigured } from '../../services/api/apiClient'
+import { AuthLayout, handleSpotlightMove } from './AuthLayout'
 
 export function SignInPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, demoLogin, isAuthenticated } = useAuth()
+  const { login, isAuthenticated } = useAuth()
 
   const [email, setEmail] = useState('alex.rivera@productmind.ai')
   const [password, setPassword] = useState('demo123')
@@ -18,7 +19,7 @@ export function SignInPage() {
 
   const from = location.state?.from?.pathname || '/'
 
-  // Redirect if already authenticated using declarative Navigate component to prevent setState in render
+  // Redirect if already authenticated
   if (isAuthenticated) {
     return <Navigate to={from} replace />
   }
@@ -38,164 +39,195 @@ export function SignInPage() {
     }
   }
 
-  const handle1ClickPMLogin = async () => {
-    const backendConfigured = isBackendConfigured()
-    if (backendConfigured) {
-      setLoading(true)
-      const res = await login('alex.rivera@productmind.ai', 'demo123', true)
-      setLoading(false)
-      if (res.success) {
-        navigate(from, { replace: true })
-        return
-      }
-    }
-    demoLogin()
-    navigate(from, { replace: true })
-  }
-
   const backendConfigured = isBackendConfigured()
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 bg-slate-50 dark:bg-navy-950 text-slate-900 dark:text-slate-100 relative overflow-hidden">
-      {/* Background Orbs */}
-      <div className="absolute w-96 h-96 rounded-full bg-brand-600/10 blur-[100px] -top-10 -left-10 pointer-events-none" />
-      <div className="absolute w-96 h-96 rounded-full bg-electric-500/10 blur-[100px] -bottom-10 -right-10 pointer-events-none" />
+    <AuthLayout>
+      {/* Heading & Subtitle */}
+      <div className="auth-stagger-2" style={{ marginBottom: '26px' }}>
+        <h2
+          style={{
+            fontSize: '28px',
+            fontWeight: 700,
+            lineHeight: 1.15,
+            letterSpacing: '-0.03em',
+            color: 'var(--auth-fg)',
+            margin: 0,
+          }}
+        >
+          Welcome back.
+        </h2>
+        <p
+          style={{
+            fontSize: '13px',
+            color: 'var(--auth-muted)',
+            marginTop: '6px',
+          }}
+        >
+          Product Manager (PM) Workspace Portal
+        </p>
+      </div>
 
-      <div className="w-full max-w-md bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-8 z-10 animate-fadeIn">
-        {/* Logo and Wordmark */}
-        <div className="text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-brand-600 via-brand-500 to-electric-500 flex items-center justify-center text-white mx-auto shadow-glow-sm mb-3">
-            <Sparkles className="w-6 h-6 text-white" />
+      {/* Error Notification */}
+      {error && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: '18px',
+            padding: '11px 13px',
+            borderRadius: '10px',
+            background: 'color-mix(in oklch, var(--auth-danger) 12%, transparent)',
+            border: '1px solid color-mix(in oklch, var(--auth-danger) 35%, transparent)',
+            color: 'oklch(0.86 0.1 20)',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Sign-In Form */}
+      <form onSubmit={handleSubmit} className="auth-stagger-3" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div>
+          <label htmlFor="signin-email" className="auth-label">
+            Product Manager Email
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signin-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="alex.rivera@productmind.ai"
+              className="auth-input"
+            />
           </div>
-          <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-            Product Mind <span className="text-brand-500">AI</span>
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
-            Product Manager (PM) Workspace Portal
-          </p>
         </div>
 
-        {/* 1-Click Instant PM Demo Quick Access (Single PM Flow, No Multiple Roles) */}
-        <div className="mb-6 p-3.5 rounded-2xl bg-brand-50/70 dark:bg-brand-950/40 border border-brand-200/70 dark:border-brand-800/60">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-brand-700 dark:text-brand-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-brand-500" />
-              <span>Product Manager Demo Access</span>
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-200/60 dark:bg-brand-900/60 text-brand-800 dark:text-brand-200">
-              1-Click PM
-            </span>
+        <div>
+          <label htmlFor="signin-password" className="auth-label">
+            Password
+          </label>
+          <div className="auth-input-wrap">
+            <input
+              id="signin-password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="auth-input auth-input-with-toggle"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="auth-eye-btn"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-2.5 leading-snug">
-            Sign in directly to the Lead Product Manager workspace with pre-populated intelligence datasets.
-          </p>
-          <button
-            type="button"
-            onClick={handle1ClickPMLogin}
-            className="w-full py-2 px-3 rounded-xl bg-white dark:bg-navy-900 border border-brand-300 dark:border-brand-700/80 text-xs font-bold text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900/50 shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
-          >
-            <UserCheck className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-            <span>Launch PM Workspace Demo</span>
-          </button>
         </div>
 
-        {/* Error notification */}
-        {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 shrink-0 text-rose-500" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Product Manager Email
-              </label>
-              <span className="text-[10px] text-slate-400">demo123 (demo password)</span>
-            </div>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                placeholder="alex.rivera@productmind.ai"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Password
-              </label>
-              <Link to="/forgot-password" className="text-[11px] text-brand-600 dark:text-brand-400 hover:underline">
-                Forgot password?
-              </Link>
-            </div>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-10 py-2 text-xs rounded-xl bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between text-xs pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-600 dark:text-slate-400">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={e => setRememberMe(e.target.checked)}
-                className="rounded text-brand-600 focus:ring-brand-500"
-              />
-              <span>Remember PM session</span>
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-brand-600 to-electric-600 hover:from-brand-500 hover:to-electric-500 text-white font-bold text-xs shadow-md hover:shadow-glow-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            fontSize: '12px',
+            paddingTop: '2px',
+            paddingBottom: '4px',
+          }}
+        >
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              cursor: 'pointer',
+              color: 'var(--auth-muted)',
+            }}
           >
-            {loading ? (
-              <span>Authenticating PM Account...</span>
-            ) : (
-              <>
-                <span>Sign In to PM Workspace</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="auth-checkbox"
+            />
+            <span>Remember PM session</span>
+          </label>
 
-        {/* Security / Backend Integration Notice */}
-        <div className="mt-5 p-2.5 rounded-xl bg-slate-100/70 dark:bg-navy-950/70 border border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 text-center leading-snug">
-          {backendConfigured ? (
-            <span>🔒 Connected to Backend Authentication Server</span>
+          <Link to="/forgot-password" className="auth-link" style={{ fontSize: '12px' }}>
+            Forgot password?
+          </Link>
+        </div>
+
+        <button type="submit" disabled={loading} className="auth-primary-btn">
+          {loading ? (
+            <span>Authenticating PM Account...</span>
           ) : (
-            <span>🔒 Frontend Demonstration Mode: PM Credentials validated locally. Prepared for future backend API integration.</span>
+            <>
+              <span>Sign In to PM Workspace</span>
+              <ArrowRight className="w-4 h-4" />
+            </>
           )}
+        </button>
+      </form>
+
+      {/* Neatly Separated Create Account Section */}
+      <div className="auth-secondary-section auth-stagger-4">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '12px',
+            color: 'var(--auth-muted)',
+          }}
+        >
+          <span>New here?</span>
+        </div>
+
+        <Link
+          to="/signup"
+          className="auth-secondary-btn"
+          onMouseMove={handleSpotlightMove}
+        >
+          <UserPlus className="w-4 h-4" style={{ color: 'var(--auth-primary)' }} />
+          <span>Create a New Account</span>
+        </Link>
+
+        {/* Connection Status Notice */}
+        <div
+          style={{
+            marginTop: '6px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            fontSize: '11px',
+            color: 'var(--auth-muted)',
+            textAlign: 'center',
+            opacity: 0.85,
+          }}
+        >
+          <Lock className="w-3 h-3 shrink-0" />
+          <span>
+            {backendConfigured
+              ? 'Connected to Backend Authentication Server'
+              : 'Frontend demo validation · No live authentication connected'}
+          </span>
         </div>
       </div>
-    </div>
+    </AuthLayout>
   )
 }
 

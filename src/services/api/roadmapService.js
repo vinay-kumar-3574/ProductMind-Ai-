@@ -396,12 +396,14 @@ export const roadmapService = {
   /**
    * Retrieve feature groups and PRD candidates eligible for roadmap commitment.
    */
-  async getCandidates(workspaceId = null) {
+  async getCandidates(workspaceId = null, options = {}) {
     const wsId = workspaceId || getActiveWorkspaceId()
     if (!wsId) return { total: 0, items: [] }
 
     const response = await apiClient.get(API_ENDPOINTS.ROADMAP.CANDIDATES, {
       params: { workspace_id: wsId },
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.timeout ? { timeout: options.timeout } : {}),
     })
     if (!response?.success) {
       const err = new Error(response?.error || 'Failed to retrieve roadmap candidates.')

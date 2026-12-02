@@ -190,9 +190,28 @@ class RoadmapService:
             status=status_filter,
         )
 
+        # Idempotent default roadmap guarantee: if workspace has 0 roadmaps, ensure default exists
+        if total == 0 and status_filter in (None, ProductRoadmapStatus.ACTIVE):
+            from app.core.enums import ProductRoadmapType, RoadmapTimeHorizon
+            default_rm = ProductRoadmap(
+                workspace_id=ws_oid,
+                title="Main Product Roadmap",
+                description="Default workspace product roadmap for committed deliverables.",
+                roadmap_type=ProductRoadmapType.PRODUCT,
+                time_horizon=RoadmapTimeHorizon.QUARTERLY,
+                status=ProductRoadmapStatus.ACTIVE,
+                is_default=True,
+                created_by=user.name,
+                creator_id=user.id,
+                version="1.0.0",
+            )
+            saved = await self.product_roadmap_repo.create_roadmap(default_rm)
+            roadmaps = [saved]
+            total = 1
+
         items_resp = []
         for r in roadmaps:
-            cnt = await self.roadmap_repo.count_by_roadmap(ws_oid, r.id)
+            cnt = await self.roadmap_repo.count_by_roadmap(ws_oid, r.id, include_unassigned=r.is_default)
             items_resp.append(self._format_roadmap_response(r, item_count=cnt))
 
         return ProductRoadmapListResponse(total=total, items=items_resp)
@@ -528,7 +547,13 @@ class RoadmapService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"Invalid roadmap_id format: '{roadmap_id}'",
                 )
-            query["roadmapId"] = ObjectId(roadmap_id)
+            target_rm_oid = ObjectId(roadmap_id)
+            target_rm = await self.product_roadmap_repo.find_by_id_and_workspace(target_rm_oid, ws_oid)
+            if target_rm and target_rm.is_default:
+                # Include items explicitly assigned to default container AND unassigned legacy items
+                query["$or"] = [{"roadmapId": target_rm_oid}, {"roadmapId": None}, {"roadmapId": {"$exists": False}}]
+            else:
+                query["roadmapId"] = target_rm_oid
 
         if status_filter:
             query["status"] = status_filter.value if hasattr(status_filter, "value") else str(status_filter)
@@ -747,6 +772,64 @@ class RoadmapService:
     # Feature Prioritization & Approved PRD Candidates & Promotion
     # ---------------------------------------------------------------------------
 
+    @staticmethod
+    def _is_phase_already_promoted(
+        rec: Dict[str, Any],
+        idx: int,
+        prd_id: Any,
+        prd_title: str,
+        existing_items: List[RoadmapItem],
+    ) -> bool:
+        """
+        Determines whether a specific PRD phase recommendation has already been promoted.
+        Uses deterministic multi-attribute matching resilient to user renames:
+        1. Stable deterministic phase key in legacy_id: 'prd:{prd_id}:phase:{idx + 1}'
+        2. Stable phase milestone: 'Phase {idx + 1}' or rec.get('milestone')
+        3. Generated recommendation title matching: 'Phase {idx + 1}: {prd_title}'
+        4. Phase marker in notes: '[Phase {idx + 1}]'
+        """
+        stable_phase_key = f"prd:{prd_id}:phase:{idx + 1}"
+        expected_milestone = (rec.get("milestone") or rec.get("phase") or f"Phase {idx + 1}").strip().lower()
+        rec_title = (rec.get("phase") or rec.get("title") or rec.get("name") or f"Phase {idx + 1}: {prd_title}").strip().lower()
+
+        for it in existing_items:
+            # 1. Deterministic phase key
+            if it.legacy_id and it.legacy_id.strip() == stable_phase_key:
+                return True
+            # 2. Stable phase milestone match
+            if it.milestone and it.milestone.strip().lower() in {expected_milestone, f"phase {idx + 1}".lower()}:
+                return True
+            # 3. Title match (original default title)
+            if it.title and it.title.strip().lower() == rec_title:
+                return True
+            # 4. Check if notes has phase marker
+            if it.notes and f"[Phase {idx + 1}]" in it.notes:
+                return True
+
+        return False
+
+    @staticmethod
+    def _is_single_prd_already_promoted(
+        prd_id: Any,
+        prd_title: str,
+        existing_items: List[RoadmapItem],
+    ) -> bool:
+        """
+        Determines if a single-deliverable PRD (without recommendations) is already promoted.
+        Resilient to item renaming: checks prd_id, stable key, or title.
+        """
+        stable_key = f"prd:{prd_id}:single"
+        norm_title = prd_title.strip().lower()
+
+        for it in existing_items:
+            if it.legacy_id and it.legacy_id.strip() == stable_key:
+                return True
+            if it.prd_id and str(it.prd_id) == str(prd_id):
+                return True
+            if it.title and it.title.strip().lower() == norm_title:
+                return True
+        return False
+
     async def get_candidates(
         self,
         workspace_id: str,
@@ -829,7 +912,18 @@ class RoadmapService:
             existing_for_prd = [str(i.id) for i in items_by_prd.get(prd_id, [])] if prd_id else []
             existing_ids = list(dict.fromkeys(existing_for_fg + existing_for_prd))
 
-            is_committed = len(existing_ids) > 0 and (len(recs) == 0 or len(existing_ids) >= len(recs))
+            if prd and prd_id:
+                prd_items = items_by_prd.get(prd_id, [])
+                if recs:
+                    committed_phases = sum(
+                        1 for idx, r in enumerate(recs)
+                        if self._is_phase_already_promoted(r, idx, prd.id, prd.title, prd_items)
+                    )
+                    is_committed = len(prd_items) > 0 and committed_phases >= len(recs)
+                else:
+                    is_committed = len(prd_items) > 0
+            else:
+                is_committed = len(existing_ids) > 0
 
             sentiment_raw = getattr(fg, "sentiment_distribution", None)
             if sentiment_raw is not None:
@@ -871,8 +965,16 @@ class RoadmapService:
             prd_status = prd.status.value if hasattr(prd.status, "value") else str(prd.status)
             is_approved = prd_status.strip().lower() == "approved"
             recs = prd.roadmap_recommendations or []
-            existing_ids = [str(i.id) for i in items_by_prd.get(p_id, [])]
-            is_committed = len(existing_ids) > 0 and (len(recs) == 0 or len(existing_ids) >= len(recs))
+            prd_items = items_by_prd.get(p_id, [])
+            existing_ids = [str(i.id) for i in prd_items]
+            if recs:
+                committed_phases = sum(
+                    1 for idx, r in enumerate(recs)
+                    if self._is_phase_already_promoted(r, idx, prd.id, prd.title, prd_items)
+                )
+                is_committed = len(prd_items) > 0 and committed_phases >= len(recs)
+            else:
+                is_committed = len(prd_items) > 0
 
             candidates.append(
                 RoadmapCandidateItem(
@@ -993,7 +1095,6 @@ class RoadmapService:
         # Query existing items for idempotency / duplicate prevention
         existing_items = await self.roadmap_repo.find_by_prd(ws_oid, prd.id)
         existing_item_ids = [str(it.id) for it in existing_items]
-        existing_titles = {it.title.strip().lower() for it in existing_items}
 
         created_item_ids: List[str] = []
         recs = prd.roadmap_recommendations or []
@@ -1010,8 +1111,10 @@ class RoadmapService:
             for idx, rec in phases_to_promote:
                 rec_title = rec.get("phase") or rec.get("title") or rec.get("name") or f"Phase {idx + 1}: {prd.title}"
                 rec_title = rec_title.strip()
-                if rec_title.lower() in existing_titles:
-                    logger.info("Skipping already promoted roadmap recommendation '%s' for PRD '%s'", rec_title, prd.id)
+
+                # Deterministic duplicate prevention (resilient to item renames)
+                if self._is_phase_already_promoted(rec, idx, prd.id, prd.title, existing_items):
+                    logger.info("Skipping already promoted roadmap recommendation '%s' (Phase %d) for PRD '%s'", rec_title, idx + 1, prd.id)
                     continue
 
                 rec_desc = rec.get("deliverables") or rec.get("description") or rec.get("summary") or ""
@@ -1040,6 +1143,7 @@ class RoadmapService:
                     prd_id=prd.id,
                     feature_group_id=prd.feature_group_id,
                     prioritization_scenario_id=prd.prioritization_scenario_id,
+                    legacy_id=f"prd:{prd.id}:phase:{idx + 1}",
                     title=rec_title,
                     description=rec_desc,
                     status=RoadmapStatus.PLANNED,
@@ -1053,15 +1157,15 @@ class RoadmapService:
                     milestone=rec_milestone,
                     progress=0,
                     dependencies=[],
-                    notes=f"Promoted from approved PRD '{prd.title}' (v{prd.version})",
+                    notes=f"Promoted from approved PRD '{prd.title}' (v{prd.version}) [Phase {idx + 1}]",
                     version="1.0.0",
                 )
                 saved_item = await self.roadmap_repo.create(item_doc)
                 created_item_ids.append(str(saved_item.id))
-                existing_titles.add(rec_title.lower())
+                existing_items.append(saved_item)
         else:
             # Promote PRD as a single committed deliverable
-            if prd.title.strip().lower() not in existing_titles:
+            if not self._is_single_prd_already_promoted(prd.id, prd.title, existing_items):
                 from datetime import timedelta
                 s_date = request.start_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
                 t_date = request.target_date
@@ -1078,6 +1182,7 @@ class RoadmapService:
                     prd_id=prd.id,
                     feature_group_id=prd.feature_group_id,
                     prioritization_scenario_id=prd.prioritization_scenario_id,
+                    legacy_id=f"prd:{prd.id}:single",
                     title=prd.title,
                     description=f"Implementation deliverable for approved PRD '{prd.title}'",
                     status=RoadmapStatus.PLANNED,
@@ -1091,11 +1196,17 @@ class RoadmapService:
                     milestone=request.target_milestone or "Phase 1",
                     progress=0,
                     dependencies=[],
-                    notes=f"Promoted from approved PRD '{prd.title}' (v{prd.version})",
+                    notes=f"Promoted from approved PRD '{prd.title}' (v{prd.version}) [Full PRD]",
                     version="1.0.0",
                 )
                 saved_item = await self.roadmap_repo.create(item_doc)
                 created_item_ids.append(str(saved_item.id))
+                existing_items.append(saved_item)
+
+        if len(created_item_ids) == 0:
+            msg = f"All deliverables for approved PRD '{prd.title}' are already committed to roadmap container '{roadmap.title}'. No new items were created."
+        else:
+            msg = f"Successfully committed {len(created_item_ids)} item(s) from approved PRD '{prd.title}' to roadmap container '{roadmap.title}'."
 
         return PromotePRDResponse(
             success=True,
@@ -1105,7 +1216,7 @@ class RoadmapService:
             roadmap_id=str(roadmap.id),
             prd_id=str(prd.id),
             prd_title=prd.title,
-            message=f"Successfully committed {len(created_item_ids)} item(s) from approved PRD '{prd.title}' to roadmap '{roadmap.title}'.",
+            message=msg,
         )
 
     # ---------------------------------------------------------------------------

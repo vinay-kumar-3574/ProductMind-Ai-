@@ -544,3 +544,234 @@ async def test_self_dependency_rejected(roadmap_service, mock_user, mock_workspa
         await roadmap_service.update_item(str(mock_workspace.id), str(sample_item.id), req, mock_user)
     assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
     assert "cannot depend on itself" in exc_info.value.detail
+
+
+# ===========================================================================
+# PRD Promotion Idempotency, Duplicate Prevention & Partial Promotion Tests
+# ===========================================================================
+
+@pytest.mark.asyncio
+async def test_repeated_promotion_creates_no_duplicates_and_returns_idempotent_message(
+    roadmap_service, mock_user, mock_workspace, sample_roadmap
+):
+    prd_id = ObjectId("660011223344556677889980")
+    prd = PRD(
+        id=prd_id,
+        workspace_id=mock_workspace.id,
+        title="Zero-Knowledge Audit Trail",
+        status=PRDStatus.APPROVED,
+        version="1.0.0",
+        roadmap_recommendations=[
+            {"phase": "Phase 1: Ingress", "deliverables": "Schema"},
+            {"phase": "Phase 2: Verifier", "deliverables": "ZK circuit"},
+        ],
+    )
+    roadmap_service.prd_repo.find_by_id = AsyncMock(return_value=prd)
+    roadmap_service.product_roadmap_repo.find_by_id = AsyncMock(return_value=sample_roadmap)
+
+    # Simulate both phases already exist in roadmap_repo
+    existing_p1 = RoadmapItem(
+        id=ObjectId("660011223344556677889981"),
+        workspace_id=mock_workspace.id,
+        roadmap_id=sample_roadmap.id,
+        prd_id=prd_id,
+        legacy_id=f"prd:{prd_id}:phase:1",
+        title="Phase 1: Ingress",
+        milestone="Phase 1",
+        start_date="2026-10-01",
+        target_date="2026-11-01",
+    )
+    existing_p2 = RoadmapItem(
+        id=ObjectId("660011223344556677889982"),
+        workspace_id=mock_workspace.id,
+        roadmap_id=sample_roadmap.id,
+        prd_id=prd_id,
+        legacy_id=f"prd:{prd_id}:phase:2",
+        title="Phase 2: Verifier",
+        milestone="Phase 2",
+        start_date="2026-11-02",
+        target_date="2026-12-01",
+    )
+    roadmap_service.roadmap_repo.find_by_prd = AsyncMock(return_value=[existing_p1, existing_p2])
+    roadmap_service.roadmap_repo.create = AsyncMock()
+
+    req = PromotePRDRequest(
+        prdId=str(prd_id),
+        roadmapId=str(sample_roadmap.id),
+    )
+
+    resp = await roadmap_service.promote_approved_prd(str(mock_workspace.id), req, mock_user)
+
+    assert resp.success is True
+    assert resp.promoted_count == 0
+    assert len(resp.created_item_ids) == 0
+    assert "already committed" in resp.message.lower()
+    assert "no new items were created" in resp.message.lower()
+    assert roadmap_service.roadmap_repo.create.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_renamed_roadmap_item_duplicate_prevention(
+    roadmap_service, mock_user, mock_workspace, sample_roadmap
+):
+    prd_id = ObjectId("660011223344556677889985")
+    prd = PRD(
+        id=prd_id,
+        workspace_id=mock_workspace.id,
+        title="Enterprise Data Sync",
+        status=PRDStatus.APPROVED,
+        version="1.0.0",
+        roadmap_recommendations=[
+            {"phase": "Phase 1: Connector Architecture", "deliverables": "Adapters"},
+        ],
+    )
+    roadmap_service.prd_repo.find_by_id = AsyncMock(return_value=prd)
+    roadmap_service.product_roadmap_repo.find_by_id = AsyncMock(return_value=sample_roadmap)
+
+    # Existing item was renamed by user from "Phase 1: Connector Architecture" to "Custom User Name"
+    # But retains milestone="Phase 1" and/or legacy_id
+    renamed_item = RoadmapItem(
+        id=ObjectId("660011223344556677889986"),
+        workspace_id=mock_workspace.id,
+        roadmap_id=sample_roadmap.id,
+        prd_id=prd_id,
+        legacy_id=f"prd:{prd_id}:phase:1",
+        title="Custom Renamed Pipeline Title",
+        milestone="Phase 1",
+        start_date="2026-10-01",
+        target_date="2026-11-01",
+    )
+    roadmap_service.roadmap_repo.find_by_prd = AsyncMock(return_value=[renamed_item])
+    roadmap_service.roadmap_repo.create = AsyncMock()
+
+    req = PromotePRDRequest(
+        prdId=str(prd_id),
+        roadmapId=str(sample_roadmap.id),
+    )
+
+    resp = await roadmap_service.promote_approved_prd(str(mock_workspace.id), req, mock_user)
+
+    # Should detect renamed item via legacy_id or milestone and NOT create duplicate
+    assert resp.promoted_count == 0
+    assert roadmap_service.roadmap_repo.create.call_count == 0
+
+
+@pytest.mark.asyncio
+async def test_partially_committed_prd_promotes_only_remaining_phases(
+    roadmap_service, mock_user, mock_workspace, sample_roadmap
+):
+    prd_id = ObjectId("660011223344556677889990")
+    prd = PRD(
+        id=prd_id,
+        workspace_id=mock_workspace.id,
+        title="Multi-Phase Security Layer",
+        status=PRDStatus.APPROVED,
+        version="1.0.0",
+        roadmap_recommendations=[
+            {"phase": "Phase 1: Auth Handshake", "deliverables": "OAuth2"},
+            {"phase": "Phase 2: Hardware Token Support", "deliverables": "FIDO2"},
+        ],
+    )
+    roadmap_service.prd_repo.find_by_id = AsyncMock(return_value=prd)
+    roadmap_service.product_roadmap_repo.find_by_id = AsyncMock(return_value=sample_roadmap)
+    roadmap_service.product_roadmap_repo.find_by_id_and_workspace = AsyncMock(return_value=sample_roadmap)
+
+    # Only Phase 1 already exists
+    existing_p1 = RoadmapItem(
+        id=ObjectId("660011223344556677889991"),
+        workspace_id=mock_workspace.id,
+        roadmap_id=sample_roadmap.id,
+        prd_id=prd_id,
+        legacy_id=f"prd:{prd_id}:phase:1",
+        title="Phase 1: Auth Handshake",
+        milestone="Phase 1",
+        start_date="2026-10-01",
+        target_date="2026-11-01",
+    )
+    roadmap_service.roadmap_repo.find_by_prd = AsyncMock(return_value=[existing_p1])
+
+    new_p2_item = RoadmapItem(
+        id=ObjectId("660011223344556677889992"),
+        workspace_id=mock_workspace.id,
+        roadmap_id=sample_roadmap.id,
+        prd_id=prd_id,
+        title="Phase 2: Hardware Token Support",
+        milestone="Phase 2",
+        start_date="2026-11-02",
+        target_date="2026-12-01",
+    )
+    roadmap_service.roadmap_repo.create = AsyncMock(return_value=new_p2_item)
+
+    req = PromotePRDRequest(
+        prdId=str(prd_id),
+        roadmapId=str(sample_roadmap.id),
+    )
+
+    resp = await roadmap_service.promote_approved_prd(str(mock_workspace.id), req, mock_user)
+
+    # Exactly 1 item (Phase 2) created
+    assert resp.promoted_count == 1
+    assert len(resp.created_item_ids) == 1
+    assert roadmap_service.roadmap_repo.create.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_workspace_isolation_for_candidate_commitment(
+    roadmap_service, mock_user, mock_workspace
+):
+    ws_b_id = ObjectId("660011223344556677889999")
+    prd_id_a = ObjectId("66001122334455667788990A")
+    prd_id_b = ObjectId("66001122334455667788990B")
+
+    prd_a = PRD(
+        id=prd_id_a,
+        workspace_id=mock_workspace.id,
+        title="Workspace A Feature",
+        status=PRDStatus.APPROVED,
+        version="1.0.0",
+        roadmap_recommendations=[{"phase": "Phase 1"}],
+    )
+    prd_b = PRD(
+        id=prd_id_b,
+        workspace_id=ws_b_id,
+        title="Workspace B Feature",
+        status=PRDStatus.APPROVED,
+        version="1.0.0",
+        roadmap_recommendations=[{"phase": "Phase 1"}],
+    )
+
+    # For Workspace A: PRD A is committed
+    item_a = RoadmapItem(
+        id=ObjectId("66001122334455667788991A"),
+        workspace_id=mock_workspace.id,
+        prd_id=prd_id_a,
+        legacy_id=f"prd:{prd_id_a}:phase:1",
+        title="Phase 1",
+        milestone="Phase 1",
+        start_date="2026-10-01",
+        target_date="2026-11-01",
+    )
+
+    # In Workspace A: PRD A candidate is fully committed
+    roadmap_service.prd_repo.find_by_workspace = AsyncMock(return_value=[prd_a])
+    roadmap_service.roadmap_repo.find_by_workspace = AsyncMock(return_value=[item_a])
+    candidates_a = await roadmap_service.get_candidates(str(mock_workspace.id), mock_user)
+    assert len(candidates_a.items) == 1
+    assert candidates_a.items[0].is_fully_committed is True
+
+    # In Workspace B: PRD B has no items in Workspace B -> uncommitted
+    roadmap_service.prd_repo.find_by_workspace = AsyncMock(return_value=[prd_b])
+    roadmap_service.roadmap_repo.find_by_workspace = AsyncMock(return_value=[])
+    # Also verify membership for WS B
+    roadmap_service.membership_repo.find_by_workspace_and_user = AsyncMock(
+        return_value=WorkspaceMembership(
+            workspace_id=ws_b_id,
+            user_id=mock_user.id,
+            role="Workspace Admin",
+            status=MembershipStatus.ACTIVE,
+        )
+    )
+    candidates_b = await roadmap_service.get_candidates(str(ws_b_id), mock_user)
+    assert len(candidates_b.items) == 1
+    assert candidates_b.items[0].is_fully_committed is False
+

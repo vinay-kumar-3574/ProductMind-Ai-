@@ -144,4 +144,18 @@ export const API_ENDPOINTS = {
     EXPORT: '/api/v1/reports/export',
     BRIEFING: '/api/v1/reports/executive-briefing',
   },
+
+  // Global Workspace Search
+  SEARCH: {
+    GLOBAL: '/api/v1/search',
+  },
+
+  // Workspace Notifications
+  NOTIFICATIONS: {
+    LIST: '/api/v1/notifications',
+    CREATE: '/api/v1/notifications',
+    MARK_READ: (id) => `/api/v1/notifications/${id}/read`,
+    READ_ALL: '/api/v1/notifications/read-all',
+    CLEAR_ALL: '/api/v1/notifications',
+  },
 }

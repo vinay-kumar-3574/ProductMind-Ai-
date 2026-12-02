@@ -503,6 +503,35 @@ def seed_database(
     print(f"+ Releases processed: {releases_upserted} items")
 
     # -------------------------------------------------------------------------
+    # 9b. Default Product Roadmap Container
+    # -------------------------------------------------------------------------
+    default_rm_doc = db[Collections.PRODUCT_ROADMAPS].find_one_and_update(
+        {"workspaceId": workspace_id, "isDefault": True},
+        {
+            "$set": {
+                "workspaceId": workspace_id,
+                "title": "Main Product Roadmap",
+                "description": "Default workspace product roadmap for committed deliverables.",
+                "roadmapType": "Product",
+                "timeHorizon": "Quarterly",
+                "status": "Active",
+                "isDefault": True,
+                "createdBy": initial_user.get("name", "Alex Rivera"),
+                "creatorId": user_doc["_id"],
+                "version": "1.0.0",
+                "updatedAt": datetime.now(timezone.utc),
+            },
+            "$setOnInsert": {
+                "createdAt": datetime.now(timezone.utc),
+            },
+        },
+        upsert=True,
+        return_document=True,
+    )
+    default_roadmap_id = default_rm_doc["_id"]
+    print(f"+ Default Product Roadmap container: {default_roadmap_id}")
+
+    # -------------------------------------------------------------------------
     # 10. Roadmap Items (8 items)
     # -------------------------------------------------------------------------
     roadmap_map: Dict[str, ObjectId] = {}
@@ -521,6 +550,7 @@ def seed_database(
             {
                 "$set": {
                     "workspaceId": workspace_id,
+                    "roadmapId": default_roadmap_id,
                     "legacyId": rd["id"],
                     "title": rd["title"],
                     "description": rd.get("description", ""),

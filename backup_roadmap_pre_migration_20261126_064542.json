@@ -1,0 +1,437 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-26T06:45:42.042215+00:00",
+    "environment": "MongoDB Atlas Live Cluster",
+    "target_database": "productmind_ai",
+    "counts": {
+      "apex_default_roadmap": 1,
+      "affected_roadmap_items": 9,
+      "workspaces_receiving_containers": 3
+    },
+    "apex_default_container_id": "6b07d1f034e17cc65749df9d",
+    "apex_workspace_id": "6ae0b2f08eb7ad472c041b97"
+  },
+  "apex_default_roadmap": {
+    "_id": {
+      "$oid": "6b07d1f034e17cc65749df9d"
+    },
+    "createdAt": {
+      "$date": "2026-11-26T06:30:08.282Z"
+    },
+    "updatedAt": {
+      "$date": "2026-11-26T06:30:08.282Z"
+    },
+    "__v": null,
+    "workspaceId": {
+      "$oid": "6ae0b2f08eb7ad472c041b97"
+    },
+    "legacyId": null,
+    "title": "Main Product Roadmap",
+    "description": "Default workspace product roadmap for committed deliverables.",
+    "roadmapType": "Product",
+    "timeHorizon": "Quarterly",
+    "status": "Active",
+    "isDefault": true,
+    "createdBy": "Alex Rivera",
+    "creatorId": {
+      "$oid": "6ae0b2f08eb7ad472c041b96"
+    },
+    "version": "1.0.0"
+  },
+  "affected_roadmap_items": [
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc3"
+      },
+      "legacyId": "rd-1",
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.900Z"
+      },
+      "dependencies": [],
+      "description": "Virtualized table engine supporting 50k+ feedback rows at 60fps.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b99"
+      },
+      "milestone": "Q4 Core Platform",
+      "notes": "Virtualizer engine passing automated stress tests; finishing keyboard navigation.",
+      "owner": "Alex Rivera",
+      "ownerId": null,
+      "priority": "Urgent",
+      "progress": 75,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc1"
+      },
+      "startDate": "2026-10-01",
+      "status": "In Progress",
+      "targetDate": "2026-11-15",
+      "title": "High-Performance Virtual Grid",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:03.994Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc4"
+      },
+      "legacyId": "rd-2",
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.903Z"
+      },
+      "dependencies": [],
+      "description": "Real-time slider simulation comparing algorithmic priority changes.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b9e"
+      },
+      "milestone": "Q4 Core Platform",
+      "notes": "Recharts before-and-after visualization ready for release readiness review.",
+      "owner": "Marcus Chen",
+      "ownerId": null,
+      "priority": "High",
+      "progress": 90,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc1"
+      },
+      "startDate": "2026-09-15",
+      "status": "In Progress",
+      "targetDate": "2026-10-30",
+      "title": "Interactive What-If Scenario Sandbox",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:03.996Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc5"
+      },
+      "legacyId": "rd-3",
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.906Z"
+      },
+      "dependencies": [],
+      "description": "Deterministic NLP clustering for instant feedback triage.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b9b"
+      },
+      "milestone": "Q3 Intelligence",
+      "notes": "Successfully deployed in v2.3.0. Reduced triage overhead by 65%.",
+      "owner": "Elena Rostova",
+      "ownerId": null,
+      "priority": "High",
+      "progress": 100,
+      "releaseId": null,
+      "startDate": "2026-08-01",
+      "status": "Shipped",
+      "targetDate": "2026-09-30",
+      "title": "AI Smart Tagging & Sentiment Categorization",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:03.999Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc6"
+      },
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "legacyId": "rd-4",
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.908Z"
+      },
+      "dependencies": [
+        {
+          "$oid": "6ae0b2f08eb7ad472c041bc3"
+        }
+      ],
+      "description": "Configurable Go/No-Go release checklists with automated verification blocks.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041ba2"
+      },
+      "milestone": "Q4 Core Platform",
+      "notes": "Checklist rules defined; integrating security gating blockers.",
+      "owner": "Alex Rivera",
+      "ownerId": null,
+      "priority": "Urgent",
+      "progress": 60,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc1"
+      },
+      "startDate": "2026-10-10",
+      "status": "In Progress",
+      "targetDate": "2026-11-20",
+      "title": "Automated Release Readiness Quality Gates",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:04.011Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc7"
+      },
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "legacyId": "rd-5",
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.910Z"
+      },
+      "dependencies": [],
+      "description": "Two-way integration for syncing PRD stories and engineering tasks.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b9a"
+      },
+      "milestone": "Q1 Enterprise Scale",
+      "notes": "OAuth flow and field mapping schemas documented in PRD-2.",
+      "owner": "Devon Patel",
+      "ownerId": null,
+      "priority": "High",
+      "progress": 20,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc2"
+      },
+      "startDate": "2026-11-01",
+      "status": "Planned",
+      "targetDate": "2026-12-30",
+      "title": "Bi-directional Jira & Linear Sync",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:04.003Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc8"
+      },
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "legacyId": "rd-6",
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.912Z"
+      },
+      "dependencies": [],
+      "description": "Comprehensive PDF and CSV export suite with weighted factor breakdowns.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b9c"
+      },
+      "milestone": "Q4 Core Platform",
+      "notes": "Print-friendly CSS styling tuned; adding CSV matrix generation.",
+      "owner": "Marcus Chen",
+      "ownerId": null,
+      "priority": "Medium",
+      "progress": 70,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc1"
+      },
+      "startDate": "2026-10-05",
+      "status": "In Progress",
+      "targetDate": "2026-11-10",
+      "title": "Custom Executive Reporting & Multi-Format Exporter",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:04.005Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bc9"
+      },
+      "legacyId": "rd-7",
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.914Z"
+      },
+      "dependencies": [],
+      "description": "Continuous local snapshotting and markdown export formatting.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041b9d"
+      },
+      "milestone": "Q3 Intelligence",
+      "notes": "Local storage caching with version history rollback functional.",
+      "owner": "Alex Rivera",
+      "ownerId": null,
+      "priority": "Medium",
+      "progress": 100,
+      "releaseId": null,
+      "startDate": "2026-09-01",
+      "status": "Shipped",
+      "targetDate": "2026-10-10",
+      "title": "PRD Auto-Save & Revision Engine",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:04.008Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6ae0b2f08eb7ad472c041bca"
+      },
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "legacyId": "rd-8",
+      "__v": 0,
+      "createdAt": {
+        "$date": "2026-10-27T14:19:28.916Z"
+      },
+      "dependencies": [
+        {
+          "$oid": "6ae0b2f08eb7ad472c041bc7"
+        }
+      ],
+      "description": "Free stakeholder viewer seats with shareable roadmap views.",
+      "featureId": {
+        "$oid": "6ae0b2f08eb7ad472c041ba0"
+      },
+      "milestone": "Q1 Enterprise Scale",
+      "notes": "Waiting for Enterprise auth tier specification.",
+      "owner": "Alex Rivera",
+      "ownerId": null,
+      "priority": "Low",
+      "progress": 10,
+      "releaseId": {
+        "$oid": "6ae0b2f08eb7ad472c041bc2"
+      },
+      "startDate": "2026-12-01",
+      "status": "Planned",
+      "targetDate": "2027-01-30",
+      "title": "Tiered Viewer Roles & Granular Permissions",
+      "updatedAt": {
+        "$date": "2026-10-27T14:22:04.013Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6b07ca2bfeae36dab488cdba"
+      },
+      "createdAt": {
+        "$date": "2026-11-26T05:56:59.752Z"
+      },
+      "updatedAt": {
+        "$date": "2026-11-26T05:57:38.148Z"
+      },
+      "__v": null,
+      "workspaceId": {
+        "$oid": "6ae0b2f08eb7ad472c041b97"
+      },
+      "roadmapId": null,
+      "featureId": null,
+      "featureGroupId": null,
+      "prdId": null,
+      "prioritizationScenarioId": null,
+      "releaseId": null,
+      "legacyId": null,
+      "title": "Enterprise SSO Integration",
+      "description": "SAML 2.0 and Okta integration",
+      "status": "In Progress",
+      "priority": "Medium",
+      "priorityScore": null,
+      "isCommitted": false,
+      "owner": "Lead PM",
+      "ownerId": {
+        "$oid": "6ae0b2f08eb7ad472c041b96"
+      },
+      "startDate": "2027-10-01",
+      "targetDate": "2027-11-15",
+      "actualStartDate": null,
+      "actualEndDate": null,
+      "milestone": "Phase 1",
+      "progress": 85.0,
+      "dependencies": [],
+      "notes": "",
+      "version": "1.0.1"
+    }
+  ],
+  "target_workspaces": [
+    {
+      "_id": {
+        "$oid": "6af17119c0c8972117cd9ce4"
+      },
+      "createdAt": {
+        "$date": "2026-11-09T07:07:05.889Z"
+      },
+      "updatedAt": {
+        "$date": "2026-11-09T07:07:05.889Z"
+      },
+      "__v": null,
+      "name": "Enterprise Product Strategy Workspace",
+      "legacyId": null,
+      "slug": "enterprise-strategy-6af17119c0c8972117cd9ce4",
+      "ownerId": {
+        "$oid": "6af17119c0c8972117cd9ce3"
+      },
+      "plan": "Starter Tier",
+      "settings": {
+        "defaultTheme": "dark",
+        "reducedMotion": false,
+        "allowGuestViewers": true
+      },
+      "isArchived": false
+    },
+    {
+      "_id": {
+        "$oid": "6af49043f41a95976f1f38ea"
+      },
+      "createdAt": {
+        "$date": "2026-11-11T15:56:51.001Z"
+      },
+      "updatedAt": {
+        "$date": "2026-11-11T15:56:51.001Z"
+      },
+      "__v": null,
+      "name": "vinay",
+      "legacyId": null,
+      "slug": "vinay",
+      "ownerId": {
+        "$oid": "6ae0b2f08eb7ad472c041b96"
+      },
+      "plan": "Starter Tier",
+      "settings": {
+        "defaultTheme": "dark",
+        "reducedMotion": false,
+        "allowGuestViewers": true
+      },
+      "isArchived": false
+    },
+    {
+      "_id": {
+        "$oid": "6b06eb38277c04a46725c3df"
+      },
+      "createdAt": {
+        "$date": "2026-11-25T14:05:44.417Z"
+      },
+      "updatedAt": {
+        "$date": "2026-11-25T14:05:44.417Z"
+      },
+      "__v": null,
+      "name": "Testing",
+      "legacyId": null,
+      "slug": "testing",
+      "ownerId": {
+        "$oid": "6ae0b2f08eb7ad472c041b96"
+      },
+      "plan": "Starter Tier",
+      "settings": {
+        "defaultTheme": "dark",
+        "reducedMotion": false,
+        "allowGuestViewers": true
+      },
+      "isArchived": false
+    }
+  ]
+}
