@@ -42,6 +42,7 @@ import {
   formatStoriesToText,
   formatCriteriaToText,
 } from '../components/planning/storyHelpers'
+import './prd.css'
 
 export function PRDGeneratorPage() {
   const navigate = useNavigate()
@@ -803,7 +804,7 @@ export function PRDGeneratorPage() {
       full += `## ${title}\n${editableSections[key] || 'N/A'}\n\n`
     })
     navigator.clipboard.writeText(full)
-    addToast('Full PRD copied to clipboard as Markdown', 'success')
+    addToast('PRD copied', 'success')
   }
 
   // Export as Markdown file
@@ -818,11 +819,19 @@ export function PRDGeneratorPage() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.setAttribute('download', `${activePlan.title.replace(/\s+/g, '_')}_PRD.md`)
+    link.setAttribute('download', 'product-requirements.md')
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    addToast('Exported clean Markdown PRD file', 'success')
+    addToast('Exported product-requirements.md', 'success')
+  }
+
+  const formatShortStatus = (status) => {
+    const s = String(status || 'draft').toLowerCase().replace(/[\s-]+/g, '_')
+    if (s === 'approved') return 'Approved'
+    if (s === 'pending_review' || s === 'in_review') return 'In Review'
+    if (s === 'rejected' || s === 'changes_requested') return 'Changes Requested'
+    return 'Draft'
   }
 
   // Status badge component helper
@@ -859,539 +868,587 @@ export function PRDGeneratorPage() {
     )
   }
 
+  const linkedFeatureObj =
+    activePlan &&
+    (availableFeatures.find(f => f.id === activePlan.featureId) ||
+      features.find(f => f.id === activePlan.featureId))
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Product Requirements Document Studio</h2>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              Atlas-Backed
+    <div className="prd-root">
+      <div className="prd-ambient-backdrop" aria-hidden="true" />
+
+      <div className="prd-content max-w-7xl mx-auto">
+        {/* Page Header & Global Actions */}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-mono text-[10px] uppercase tracking-[1px] text-[var(--prd-primary)] bg-[color-mix(in_oklch,var(--prd-primary)_11%,transparent)] border border-[color-mix(in_oklch,var(--prd-primary)_26%,transparent)] mb-2">
+              Evidence → Execution
             </span>
+            <h1 className="text-[24px] sm:text-[27px] font-semibold tracking-[-0.02em] text-[var(--prd-foreground)] leading-tight">
+              PRD Studio
+            </h1>
+            <p className="text-[12px] text-[var(--prd-muted-foreground)] mt-1">
+              Clear requirements. Aligned teams. Better products.
+            </p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Auto-generate and curate 13-section specifications with zero-fabrication LLM inference directly in MongoDB Atlas
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant={validationResult ? 'secondary' : 'outline'}
-            size="sm"
-            icon={ShieldCheck}
-            onClick={() => handleRunValidation()}
-            disabled={!activePlan || isValidating}
-            title="Run deterministic 6-category PRD Quality & Traceability Audit"
-          >
-            {isValidating
-              ? 'Auditing...'
-              : validationResult
-              ? `Quality Audit (${validationResult.summary?.quality_score}/100)`
-              : 'Quality Audit'}
-          </Button>
-          <Button variant="outline" size="sm" icon={Copy} onClick={copyFullDocument} disabled={!activePlan}>
-            Copy All
-          </Button>
-          <Button variant="outline" size="sm" icon={Download} onClick={exportMarkdown} disabled={!activePlan}>
-            Export .MD
-          </Button>
-          <Button variant="outline" size="sm" icon={Printer} onClick={() => window.print()} disabled={!activePlan}>
-            Print View
-          </Button>
-          <Button variant="primary" size="sm" icon={Sparkles} onClick={() => setShowNewModal(true)}>
-            AI PRD Generator
-          </Button>
-        </div>
-      </div>
-
-      {/* Traceability Bar */}
-      {activePlan && (
-        <div className="p-3 rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-slate-700 dark:text-slate-300">
-              Artifact Traceability:
-            </span>
-            {(availableFeatures.find(f => f.id === activePlan.featureId) || features.find(f => f.id === activePlan.featureId)) ? (
-              <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1">
-                Linked to Feature: <strong className="text-brand-600 dark:text-brand-400">{(availableFeatures.find(f => f.id === activePlan.featureId) || features.find(f => f.id === activePlan.featureId))?.name}</strong>
+          <div className="prd-header-actions flex items-center flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => handleRunValidation()}
+              disabled={!activePlan || isValidating}
+              className="prd-btn-outline"
+              title="Run deterministic 6-category PRD Quality & Traceability Audit"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--prd-positive)]" />
+              <span>
+                {isValidating
+                  ? 'Auditing...'
+                  : validationResult
+                  ? `Quality Audit (${validationResult.summary?.quality_score}/100)`
+                  : 'Quality Audit'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={copyFullDocument}
+              disabled={!activePlan}
+              className="prd-btn-outline"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy All</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={exportMarkdown}
+              disabled={!activePlan}
+              className="prd-btn-outline"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export .MD</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              disabled={!activePlan}
+              className="prd-btn-ghost"
+              title="Print View"
+              aria-label="Print View"
+            >
+              <Printer className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowNewModal(true)}
+              className="prd-btn-premium"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI PRD Generator</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Linked Feature Breadcrumb Banner */}
+        {activePlan && (
+          <div className="prd-demo-note flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[var(--prd-muted-foreground)]">Linked feature:</span>
+              <Link
+                to="/prioritization"
+                className="inline-flex items-center gap-1 font-medium text-[var(--prd-primary)] hover:underline"
+              >
+                <span>{linkedFeatureObj?.name || activePlan.title || 'Prioritized Feature'}</span>
+                <span aria-hidden="true">↗</span>
+              </Link>
+            </div>
+            <Link
+              to="/aggregation"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--prd-muted-foreground)] hover:text-[var(--prd-foreground)] transition-colors"
+            >
+              <span>View aggregated evidence →</span>
+            </Link>
+          </div>
+        )}
+
+        {/* Dual-Pane Architecture */}
+        <div className="prd-layout">
+          {/* Left Sidebar: PRD Document Switcher */}
+          <aside className="prd-aside space-y-3" aria-label="Workspace PRDs">
+            <div className="flex items-center justify-between px-1">
+              <span className="font-mono text-[10px] uppercase tracking-[1.2px] text-[var(--prd-muted-foreground)] prd-tabular">
+                Workspace PRDs ({plans.length})
+              </span>
+              {isLoadingPlans && <Loader2 className="w-3 h-3 animate-spin text-[var(--prd-primary)]" />}
+            </div>
+
+            {isLoadingPlans ? (
+              <div className="p-4 text-center space-y-2">
+                <Loader2 className="w-5 h-5 animate-spin text-[var(--prd-primary)] mx-auto" />
+                <p className="text-[11px] text-[var(--prd-muted-foreground)]">Loading workspace PRDs...</p>
+              </div>
+            ) : plansError ? (
+              <div className="p-4 rounded-[7px] border border-[color-mix(in_oklch,var(--prd-destructive)_30%,transparent)] bg-[color-mix(in_oklch,var(--prd-destructive)_8%,transparent)] text-center space-y-2">
+                <AlertCircle className="w-5 h-5 text-[var(--prd-destructive)] mx-auto" />
+                <p className="text-[11.5px] font-medium text-[var(--prd-destructive)]">{plansError}</p>
+                <button
+                  type="button"
+                  onClick={() => loadWorkspacePlans()}
+                  className="prd-btn-outline h-7 text-[11px]"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : plans.length === 0 ? (
+              <div className="p-5 rounded-[7px] border border-[var(--prd-border)] bg-[var(--prd-card)] text-center space-y-2.5">
+                <FileText className="w-7 h-7 text-[var(--prd-muted-foreground)] opacity-60 mx-auto" />
+                <p className="text-[12px] font-semibold text-[var(--prd-foreground)]">No PRDs Found</p>
+                <p className="text-[11px] text-[var(--prd-muted-foreground)]">
+                  No product plans stored in this workspace yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewModal(true)}
+                  className="prd-btn-premium h-7 text-[11px]"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Generate with AI</span>
+                </button>
+              </div>
             ) : (
-              <span className="text-slate-400 italic">Feature Group: {activePlan.featureId || 'Standalone PRD'}</span>
+              <div className="prd-aside-list space-y-1">
+                {plans.map(doc => {
+                  const isSelected = doc.id === activePlan?.id
+                  const formattedDate = doc.updatedAt
+                    ? new Date(doc.updatedAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : 'Recent'
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => handleSelectPlan(doc)}
+                      className={`prd-doc-btn ${isSelected ? 'is-active' : ''}`}
+                    >
+                      <div className="text-xs font-medium text-[var(--prd-foreground)] line-clamp-1">
+                        {doc.title}
+                      </div>
+                      <div className="font-mono text-[9px] text-[var(--prd-muted-foreground)] mt-1 prd-tabular">
+                        v{doc.version} · {formatShortStatus(doc.status)} · {formattedDate}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
             )}
-          </div>
-          <div className="flex items-center gap-2">
-            <Link to="/prioritization">
-              <button className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-brand-600 flex items-center gap-1 cursor-pointer">
-                <LinkIcon className="w-3 h-3 text-brand-500" />
-                <span>Prioritization Matrix</span>
-              </button>
-            </Link>
-            <Link to="/aggregation">
-              <button className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-brand-600 flex items-center gap-1 cursor-pointer">
-                <Layers className="w-3 h-3 text-brand-500" />
-                <span>Aggregated Feedback</span>
-              </button>
-            </Link>
-          </div>
-        </div>
-      )}
+          </aside>
 
-      {/* Main Layout: PRD Sidebar & Document Viewer */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        {/* Left Column: Documents List */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Atlas PRDs ({plans.length})
-            </span>
-            {isLoadingPlans && <Loader2 className="w-3 h-3 animate-spin text-brand-500" />}
-          </div>
-
-          {isLoadingPlans ? (
-            <div className="space-y-2 p-4 text-center">
-              <Loader2 className="w-6 h-6 animate-spin text-brand-500 mx-auto mb-2" />
-              <p className="text-xs text-slate-500">Loading workspace PRDs...</p>
-            </div>
-          ) : plansError ? (
-            <Card className="p-4 text-center border-rose-200 dark:border-rose-900 bg-rose-50/50 dark:bg-rose-950/20">
-              <AlertCircle className="w-6 h-6 text-rose-500 mx-auto mb-1.5" />
-              <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 mb-2">{plansError}</p>
-              <Button size="xs" variant="outline" onClick={() => loadWorkspacePlans()}>
-                Retry
-              </Button>
-            </Card>
-          ) : plans.length === 0 ? (
-            <Card className="p-6 text-center">
-              <FileText className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-200">No PRDs Found</p>
-              <p className="text-[11px] text-slate-400 mt-1 mb-3">
-                No product plans stored in MongoDB Atlas for this workspace.
-              </p>
-              <Button size="xs" variant="primary" icon={Sparkles} onClick={() => setShowNewModal(true)}>
-                Generate with AI
-              </Button>
-            </Card>
-          ) : (
-            <div className="space-y-2 max-h-[720px] overflow-y-auto pr-1">
-              {plans.map(doc => {
-                const isSelected = doc.id === activePlan?.id
-                return (
-                  <Card
-                    key={doc.id}
-                    onClick={() => handleSelectPlan(doc)}
-                    className={`p-3 cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-950/40 shadow-sm ring-1 ring-brand-500'
-                        : 'hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[10px] font-mono text-slate-400">v{doc.version}</span>
-                      {renderStatusBadge(doc.status)}
+          {/* Right Pane: Document Authoring Surface */}
+          <div className="prd-document-pane">
+            {isLoadingDetail ? (
+              <div className="prd-panel prd-document text-center py-14">
+                <Loader2 className="w-7 h-7 animate-spin text-[var(--prd-primary)] mx-auto mb-2" />
+                <p className="text-[12px] text-[var(--prd-muted-foreground)]">Retrieving PRD details...</p>
+              </div>
+            ) : activePlan ? (
+              <article className="prd-panel prd-document">
+                {/* Concurrency Conflict Banner */}
+                {conflictError && (
+                  <div className="mb-5 p-3.5 rounded-[7px] bg-[color-mix(in_oklch,var(--prd-caution)_10%,transparent)] border border-[color-mix(in_oklch,var(--prd-caution)_30%,transparent)] text-[12px] flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-[var(--prd-caution)] shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-semibold text-[var(--prd-foreground)] block mb-0.5">
+                          Optimistic Concurrency Conflict
+                        </span>
+                        <p className="text-[var(--prd-muted-foreground)]">{conflictError}</p>
+                      </div>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">{doc.title}</h4>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Updated {doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString() : 'recently'}
-                    </p>
-                  </Card>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Right 3-Columns: Active Document Viewer & Editor */}
-        <div className="lg:col-span-3 space-y-4">
-          {isLoadingDetail ? (
-            <Card className="p-12 text-center">
-              <Loader2 className="w-8 h-8 animate-spin text-brand-500 mx-auto mb-2" />
-              <p className="text-xs text-slate-500">Retrieving PRD details from Atlas...</p>
-            </Card>
-          ) : activePlan ? (
-            <Card className="p-6">
-              {/* Concurrency Conflict Banner */}
-              {conflictError && (
-                <div className="mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <span className="font-bold block mb-0.5">Optimistic Concurrency Conflict</span>
-                      <p>{conflictError}</p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPlan(activePlan)}
+                        className="prd-btn-outline h-7 text-[11px]"
+                      >
+                        Reload from Atlas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConflictError(null)}
+                        className="text-[11px] text-[var(--prd-muted-foreground)] hover:text-[var(--prd-foreground)] cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <Button size="xs" variant="outline" onClick={() => handleSelectPlan(activePlan)}>
-                      Reload from Atlas
-                    </Button>
+                )}
+
+                {/* Save Error Banner */}
+                {saveError && (
+                  <div className="mb-5 p-3.5 rounded-[7px] bg-[color-mix(in_oklch,var(--prd-destructive)_10%,transparent)] border border-[color-mix(in_oklch,var(--prd-destructive)_30%,transparent)] text-[var(--prd-destructive)] text-[12px] flex items-center justify-between">
+                    <span>{saveError}</span>
                     <button
-                      onClick={() => setConflictError(null)}
-                      className="text-slate-400 hover:text-slate-200 text-xs p-1"
+                      type="button"
+                      onClick={() => setSaveError(null)}
+                      className="text-[11px] underline cursor-pointer"
                     >
                       Dismiss
                     </button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Save Error Banner */}
-              {saveError && (
-                <div className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between">
-                  <span>{saveError}</span>
-                  <button onClick={() => setSaveError(null)} className="text-slate-400 hover:text-slate-200 text-xs">Dismiss</button>
-                </div>
-              )}
-
-              {/* Document Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-xl font-black text-slate-900 dark:text-white">{activePlan.title}</h1>
-                    {isApproved && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                        <Lock className="w-3 h-3" />
-                        Locked
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Author: <strong className="text-slate-300">{activePlan.author || 'Product Manager'}</strong> • Version: {activePlan.version} • Status: {renderStatusBadge(activePlan.status)}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {isEditing ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={isSaving ? Loader2 : Save}
-                      disabled={isSaving}
-                      onClick={handleSaveSections}
-                    >
-                      {isSaving ? 'Persisting to Atlas...' : 'Save Revisions'}
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      icon={Edit2}
-                      disabled={isApproved}
-                      title={isApproved ? 'Approved PRD is locked against modifications.' : 'Edit sections'}
-                      onClick={() => setIsEditing(true)}
-                    >
-                      Edit Sections
-                    </Button>
-                  )}
-                  {isEditing && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setEditableSections(activePlan.sections || {})
-                        setStructuredStories(extractStories(activePlan))
-                        setIsEditing(false)
-                        setSaveError(null)
-                        setConflictError(null)
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {/* Human Review Action Bar */}
-              <div className="mb-6 p-4 rounded-xl bg-slate-50 dark:bg-navy-950/80 border border-slate-200 dark:border-slate-800/80">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                      Human Review Workflow:
-                    </span>
-                    {renderStatusBadge(activePlan.status)}
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {/* Quality Audit Action */}
-                    <Button
-                      size="xs"
-                      variant={validationResult ? 'secondary' : 'outline'}
-                      icon={isValidating ? Loader2 : ShieldCheck}
-                      disabled={isValidating}
-                      onClick={() => {
-                        setShowValidationPanel(true)
-                        if (!validationResult) {
-                          handleRunValidation()
-                        }
-                      }}
-                    >
-                      {isValidating ? 'Auditing...' : validationResult ? `Audit: ${validationResult.summary?.quality_score}/100` : 'Run Quality Audit'}
-                    </Button>
-
-                    {/* Submit for Review: eligible when in draft or changes requested */}
-                    {(isDraft || isRejected) && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        icon={isReviewing ? Loader2 : AlertCircle}
-                        disabled={isReviewing}
-                        onClick={handleSubmitForReview}
-                      >
-                        Submit for Review
-                      </Button>
-                    )}
-
-                    {/* Approve Plan: eligible when in review or draft */}
-                    {(isPendingReview || isDraft || isRejected) && (
-                      <Button
-                        size="xs"
-                        variant="primary"
-                        icon={CheckCircle2}
-                        disabled={isReviewing}
-                        onClick={() => setConfirmApproveModal(true)}
-                      >
-                        Approve Plan
-                      </Button>
-                    )}
-
-                    {/* Request Changes: eligible when in review */}
-                    {(isPendingReview || isDraft) && (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        icon={MessageSquare}
-                        disabled={isReviewing}
-                        onClick={() => {
-                          setReviewNotes('')
-                          setRejectModal(true)
-                        }}
-                      >
-                        Request Changes
-                      </Button>
-                    )}
-
-                    {isApproved && (
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                          <Lock className="w-3.5 h-3.5" />
-                          Approved & Protected
+                {/* Document Header Row */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[1.2px] text-[var(--prd-muted-foreground)] mb-1.5">
+                      PRODUCT REQUIREMENTS DOCUMENT / V{activePlan.version}
+                    </div>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[var(--prd-foreground)] leading-snug">
+                        {activePlan.title}
+                      </h2>
+                      {isApproved && (
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--prd-positive)] bg-[color-mix(in_oklch,var(--prd-positive)_12%,transparent)] px-2 py-0.5 rounded-full border border-[color-mix(in_oklch,var(--prd-positive)_25%,transparent)]">
+                          <Lock className="w-3 h-3" />
+                          Locked
                         </span>
-                        <Button
-                          size="xs"
-                          variant="primary"
-                          icon={Calendar}
-                          onClick={() => navigate(`/roadmap?promotePrdId=${activePlan.id}`)}
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5 flex-wrap mt-2 text-[11.5px] text-[var(--prd-muted-foreground)]">
+                      <span>
+                        Author: <strong className="font-medium text-[var(--prd-foreground)]">{activePlan.author || 'Product Manager'}</strong>
+                      </span>
+                      <span>·</span>
+                      <span>
+                        Updated{' '}
+                        {activePlan.updatedAt
+                          ? new Date(activePlan.updatedAt).toLocaleDateString('en-US', {
+                              month: 'long',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : 'Recently'}
+                      </span>
+                      {renderStatusBadge(activePlan.status)}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isEditing ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={handleSaveSections}
+                          className="prd-btn-premium"
                         >
-                          Promote to Roadmap
-                        </Button>
+                          {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                          <span>{isSaving ? 'Persisting to Atlas...' : 'Save Revisions'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditableSections(activePlan.sections || {})
+                            setStructuredStories(extractStories(activePlan))
+                            setIsEditing(false)
+                            setSaveError(null)
+                            setConflictError(null)
+                          }}
+                          className="prd-btn-outline"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isApproved}
+                        title={isApproved ? 'Approved PRD is locked against modifications.' : 'Edit sections'}
+                        onClick={() => setIsEditing(true)}
+                        className="prd-btn-outline"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                        <span>Edit Sections</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Review & Lifecycle Action Bar */}
+                <div className="prd-review-bar">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={isValidating}
+                        onClick={() => {
+                          setShowValidationPanel(true)
+                          if (!validationResult) {
+                            handleRunValidation()
+                          }
+                        }}
+                        className="prd-btn-ghost"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>
+                          {isValidating
+                            ? 'Auditing...'
+                            : validationResult
+                            ? `Audit: ${validationResult.summary?.quality_score}/100`
+                            : 'Run Quality Audit'}
+                        </span>
+                      </button>
+
+                      {(isDraft || isRejected) && (
+                        <button
+                          type="button"
+                          disabled={isReviewing}
+                          onClick={() => handleSubmitForReview(false)}
+                          className="prd-btn-outline"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span>Submit for Review</span>
+                        </button>
+                      )}
+
+                      {(isPendingReview || isDraft || isRejected) && (
+                        <button
+                          type="button"
+                          disabled={isReviewing}
+                          onClick={() => setConfirmApproveModal(true)}
+                          className="prd-btn-premium"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Approve Plan</span>
+                        </button>
+                      )}
+
+                      {(isPendingReview || isDraft) && (
+                        <button
+                          type="button"
+                          disabled={isReviewing}
+                          onClick={() => {
+                            setReviewNotes('')
+                            setRejectModal(true)
+                          }}
+                          className="prd-btn-ghost"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Request Changes</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {isApproved && (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[5px] text-[11px] font-medium text-[var(--prd-positive)] bg-[color-mix(in_oklch,var(--prd-positive)_12%,transparent)] border border-[color-mix(in_oklch,var(--prd-positive)_25%,transparent)]">
+                          <Lock className="w-3 h-3" />
+                          Approved &amp; Protected
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/roadmap?promotePrdId=${activePlan.id}`)}
+                          className="prd-btn-premium"
+                        >
+                          <span>Promote to Roadmap ↗</span>
+                        </button>
                       </div>
                     )}
                   </div>
+
+                  {activePlan.reviewNotes && (
+                    <div className="mt-3 p-3 rounded-[6px] bg-[var(--prd-background)] border border-[var(--prd-border)] text-[12px]">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--prd-caution)] block mb-1">
+                        Reviewer Feedback / Notes:
+                      </span>
+                      <p className="text-[var(--prd-foreground)] whitespace-pre-line">{activePlan.reviewNotes}</p>
+                      {activePlan.reviewedAt && (
+                        <span className="font-mono text-[10px] text-[var(--prd-muted-foreground)] block mt-1">
+                          Recorded on {new Date(activePlan.reviewedAt).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {/* Review Notes Display */}
-                {activePlan.reviewNotes && (
-                  <div className="mt-3 p-3 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-xs">
-                    <span className="font-bold text-slate-800 dark:text-slate-200 block mb-1">
-                      Reviewer Feedback / Notes:
-                    </span>
-                    <p className="text-slate-600 dark:text-slate-300 whitespace-pre-line">
-                      {activePlan.reviewNotes}
-                    </p>
-                    {activePlan.reviewedAt && (
-                      <span className="text-[10px] text-slate-400 block mt-1">
-                        Recorded on {new Date(activePlan.reviewedAt).toLocaleString()}
-                      </span>
-                    )}
+                {/* Quality Validation Panel */}
+                {showValidationPanel && (
+                  <div className="mb-6">
+                    <PRDValidationPanel
+                      validationResult={validationResult}
+                      isValidating={isValidating}
+                      onRunValidation={() => handleRunValidation()}
+                      onNavigateToSection={handleNavigateToSection}
+                      onClose={() => setShowValidationPanel(false)}
+                    />
                   </div>
                 )}
-              </div>
 
-              {/* Validation Audit Drawer/Panel */}
-              {showValidationPanel && (
-                <div className="mb-6">
-                  <PRDValidationPanel
-                    validationResult={validationResult}
-                    isValidating={isValidating}
-                    onRunValidation={() => handleRunValidation()}
-                    onNavigateToSection={handleNavigateToSection}
-                    onClose={() => setShowValidationPanel(false)}
-                  />
-                </div>
-              )}
+                {/* 13 Complete PRD Sections */}
+                <div className="space-y-4">
+                  {sectionsConfig.map(({ key, title }) => {
+                    const isRegeneratingThis = isRegeneratingSection === key
 
-              {/* 13 Structured Sections */}
-              <div className="space-y-6">
-                {sectionsConfig.map(({ key, title }) => {
-                  const isRegeneratingThis = isRegeneratingSection === key
-
-                  // Section 9: Interactive User Story Studio
-                  if (key === 'userStories') {
-                    return (
-                      <div key={key} id={`prd-section-${key}`} className="space-y-3 transition-all rounded-xl">
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                            {title}
+                    if (key === 'userStories') {
+                      return (
+                        <div key={key} id={`prd-section-${key}`} className="prd-section-block space-y-3">
+                          <h3 className="prd-section-heading flex items-center gap-2">
+                            <span className="font-mono text-[11px] text-[var(--prd-primary)] prd-tabular">09.</span>
+                            <span>{title}</span>
                           </h3>
+                          <UserStoryStudio
+                            stories={structuredStories}
+                            isApproved={isApproved}
+                            isSaving={isSavingStories}
+                            isRegenerating={isRegeneratingThis}
+                            onSaveStories={handleSaveStories}
+                            onChangeStories={handleStoriesChange}
+                            onRegenerate={() => handleOpenRegenerate(key, title)}
+                          />
                         </div>
-                        <UserStoryStudio
-                          stories={structuredStories}
-                          isApproved={isApproved}
-                          isSaving={isSavingStories}
-                          isRegenerating={isRegeneratingThis}
-                          onSaveStories={handleSaveStories}
-                          onChangeStories={handleStoriesChange}
-                          onRegenerate={() => handleOpenRegenerate(key, title)}
-                        />
-                      </div>
-                    )
-                  }
+                      )
+                    }
 
-                  // Section 10: Aggregated Acceptance Criteria Traceability
-                  if (key === 'acceptanceCriteria') {
-                    const totalCriteria = structuredStories.reduce(
-                      (acc, s) => acc + (s.acceptance_criteria?.length || 0),
-                      0
-                    )
+                    if (key === 'acceptanceCriteria') {
+                      const totalCriteria = structuredStories.reduce(
+                        (acc, s) => acc + (s.acceptance_criteria?.length || 0),
+                        0
+                      )
+                      return (
+                        <div key={key} id={`prd-section-${key}`} className="prd-section-block">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <h3 className="prd-section-heading flex items-center gap-2 !my-0">
+                                <span className="font-mono text-[11px] text-[var(--prd-primary)] prd-tabular">10.</span>
+                                <span>{title.replace(/^\d+\.\s*/, '')}</span>
+                              </h3>
+                              <span className="font-mono text-[10px] px-2 py-0.5 rounded-full text-[var(--prd-positive)] bg-[color-mix(in_oklch,var(--prd-positive)_12%,transparent)] border border-[color-mix(in_oklch,var(--prd-positive)_25%,transparent)] prd-tabular">
+                                {totalCriteria} Given-When-Then Criteria
+                              </span>
+                            </div>
 
-                    return (
-                      <div
-                        key={key}
-                        id={`prd-section-${key}`}
-                        className="p-4 rounded-xl bg-slate-50/60 dark:bg-navy-950/60 border border-slate-200/80 dark:border-slate-800/80 transition-all"
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                              {title}
-                            </h3>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                              {totalCriteria} Given-When-Then Criteria
-                            </span>
+                            <div className="prd-section-actions flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => copySection(title, editableSections[key] || '')}
+                                className="p-1.5 rounded-[5px] text-[var(--prd-muted-foreground)] hover:text-[var(--prd-foreground)] hover:bg-[var(--prd-secondary)] cursor-pointer"
+                                title="Copy section"
+                                aria-label={`Copy ${title}`}
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
+                          <p className="prd-section-body mt-2.5">
+                            Acceptance criteria are managed directly within their parent user stories above to guarantee traceability and independent testability.
+                          </p>
+
+                          {totalCriteria > 0 && (
+                            <div className="mt-3 space-y-2 max-h-60 overflow-y-auto pr-1">
+                              {structuredStories
+                                .filter(s => Array.isArray(s.acceptance_criteria) && s.acceptance_criteria.length > 0)
+                                .map(s => (
+                                  <div
+                                    key={s.story_id}
+                                    className="p-3 rounded-[6px] bg-[var(--prd-background)] border border-[var(--prd-border)] text-[12px]"
+                                  >
+                                    <span className="font-mono text-[11px] font-semibold text-[var(--prd-electric)] block mb-1">
+                                      [{s.story_id}] {s.title}
+                                    </span>
+                                    <div className="pl-2.5 border-l border-[color-mix(in_oklch,var(--prd-primary)_35%,transparent)] space-y-1">
+                                      {s.acceptance_criteria.map(ac => (
+                                        <div key={ac.criterion_id} className="text-[var(--prd-muted-foreground)]">
+                                          <span className="font-mono text-[10px] text-[var(--prd-foreground)] mr-1.5">
+                                            [{ac.criterion_id}]
+                                          </span>
+                                          {ac.description}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    }
+
+                    const secNum = title.split('.')[0].padStart(2, '0')
+                    const secName = title.replace(/^\d+\.\s*/, '')
+                    return (
+                      <div key={key} id={`prd-section-${key}`} className="prd-section-block pt-3 border-t border-[var(--prd-border)] first:border-t-0 first:pt-0">
+                        <div className="flex items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
+                            <h3 className="prd-section-heading flex items-center gap-2 !my-0">
+                              <span className="font-mono text-[11px] text-[var(--prd-primary)] prd-tabular">{secNum}.</span>
+                              <span>{secName}</span>
+                            </h3>
+                            {isRegeneratingThis && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--prd-primary)]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Regenerating...
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="prd-section-actions flex items-center gap-1">
                             <button
-                              onClick={() => copySection(title, editableSections[key] || '')}
-                              className="text-[10px] text-slate-400 hover:text-slate-200 flex items-center gap-1 cursor-pointer"
+                              type="button"
+                              onClick={() => handleOpenRegenerate(key, title)}
+                              disabled={isApproved || Boolean(isRegeneratingSection)}
+                              className="p-1.5 rounded-[5px] text-[var(--prd-muted-foreground)] hover:text-[var(--prd-primary)] hover:bg-[var(--prd-secondary)] disabled:opacity-35 cursor-pointer"
+                              title={isApproved ? 'Section regeneration disabled on approved PRD' : `Regenerate ${title} with AI`}
+                              aria-label={`Regenerate ${title}`}
                             >
-                              <Copy className="w-3 h-3" />
-                              <span>Copy</span>
+                              <Sparkles className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copySection(title, editableSections[key] || '')}
+                              className="p-1.5 rounded-[5px] text-[var(--prd-muted-foreground)] hover:text-[var(--prd-foreground)] hover:bg-[var(--prd-secondary)] cursor-pointer"
+                              title={`Copy ${title}`}
+                              aria-label={`Copy ${title}`}
+                            >
+                              <Copy className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
 
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-                          Acceptance criteria are managed directly within their parent user stories above to guarantee traceability and independent testability.
-                        </p>
-
-                        {totalCriteria > 0 ? (
-                          <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                            {structuredStories
-                              .filter(s => Array.isArray(s.acceptance_criteria) && s.acceptance_criteria.length > 0)
-                              .map(s => (
-                                <div
-                                  key={s.story_id}
-                                  className="p-2.5 rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 text-xs"
-                                >
-                                  <span className="font-mono font-bold text-brand-600 dark:text-brand-400 block mb-1">
-                                    [{s.story_id}] {s.title}
-                                  </span>
-                                  <div className="pl-2 border-l border-brand-500/30 space-y-1">
-                                    {s.acceptance_criteria.map(ac => (
-                                      <div key={ac.criterion_id} className="text-slate-700 dark:text-slate-300">
-                                        <span className="font-mono font-bold text-[10px] text-slate-500 mr-1.5">
-                                          [{ac.criterion_id}]
-                                        </span>
-                                        <span className="font-semibold text-brand-500">
-                                          ({ac.scenario_type || 'positive'})
-                                        </span>{' '}
-                                        {ac.description}
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                          </div>
+                        {isEditing && !isApproved ? (
+                          <textarea
+                            rows={4}
+                            value={editableSections[key] || ''}
+                            onChange={e => setEditableSections({ ...editableSections, [key]: e.target.value })}
+                            className="w-full p-3 text-[12px] rounded-[6px] bg-[var(--prd-background)] border border-[var(--prd-border)] text-[var(--prd-foreground)] focus:outline-none focus:border-[var(--prd-primary)]"
+                          />
                         ) : (
-                          <div className="text-xs text-slate-400 italic">
-                            No acceptance criteria defined yet. Expand any user story in the Studio above and click "+ Add Acceptance Criterion".
+                          <div className="prd-section-body">
+                            {editableSections[key] || 'No specification written.'}
                           </div>
                         )}
                       </div>
                     )
-                  }
-
-                  // Default 11 Sections
-                  return (
-                    <div
-                      key={key}
-                      id={`prd-section-${key}`}
-                      className="p-4 rounded-xl bg-slate-50/60 dark:bg-navy-950/60 border border-slate-200/80 dark:border-slate-800/80 transition-all"
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400">
-                            {title}
-                          </h3>
-                          {isRegeneratingThis && (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-brand-500 font-semibold">
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                              Regenerating with Groq...
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {/* Section Regeneration Button */}
-                          <button
-                            onClick={() => handleOpenRegenerate(key, title)}
-                            disabled={isApproved || Boolean(isRegeneratingSection)}
-                            className="text-[10px] text-slate-400 hover:text-brand-500 disabled:opacity-40 disabled:hover:text-slate-400 flex items-center gap-1 cursor-pointer"
-                            title={isApproved ? 'Section regeneration disabled on approved PRD' : `Regenerate ${title} with AI`}
-                          >
-                            <Sparkles className="w-3 h-3 text-brand-500" />
-                            <span>Regenerate</span>
-                          </button>
-
-                          {/* Copy Button */}
-                          <button
-                            onClick={() => copySection(title, editableSections[key] || '')}
-                            className="text-[10px] text-slate-400 hover:text-slate-200 flex items-center gap-1 cursor-pointer"
-                          >
-                            <Copy className="w-3 h-3" />
-                            <span>Copy</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {isEditing && !isApproved ? (
-                        <textarea
-                          rows={4}
-                          value={editableSections[key] || ''}
-                          onChange={e => setEditableSections({ ...editableSections, [key]: e.target.value })}
-                          className="w-full p-2.5 text-xs rounded-lg bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-brand-500"
-                        />
-                      ) : (
-                        <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line font-normal">
-                          {editableSections[key] || 'No specification written.'}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
+                  })}
+                </div>
+              </article>
+            ) : (
+              <div className="prd-panel prd-document text-center py-14 space-y-3">
+                <FileText className="w-10 h-10 text-[var(--prd-muted-foreground)] opacity-50 mx-auto" />
+                <p className="text-[14px] font-semibold text-[var(--prd-foreground)]">No PRD Selected</p>
+                <button type="button" onClick={() => setShowNewModal(true)} className="prd-btn-premium">
+                  Generate PRD
+                </button>
               </div>
-            </Card>
-          ) : (
-            <Card className="p-12 text-center">
-              <FileText className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">No PRD Selected</p>
-              <Button size="sm" onClick={() => setShowNewModal(true)} className="mt-3">
-                Generate PRD
-              </Button>
-            </Card>
-          )}
+            )}
+          </div>
         </div>
-      </div>
 
       {/* Auto-Generate PRD Modal */}
       <Modal
@@ -1714,6 +1771,7 @@ export function PRDGeneratorPage() {
           </div>
         </div>
       </Modal>
+      </div>
     </div>
   )
 }

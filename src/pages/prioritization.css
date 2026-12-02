@@ -1,0 +1,436 @@
+/* ==========================================================================
+   ProductMind AI — Feature Prioritization Matrix Design System
+   Dark-First OKLCH Spatial Surface + 6-Factor Algorithmic Precision
+   ========================================================================== */
+
+.prio-root,
+.prio-modal-backdrop {
+  --prio-background: #f8fafc;
+  --prio-foreground: oklch(0.18 0.02 265);
+  --prio-card: rgba(255, 255, 255, 0.92);
+  --prio-card-solid: #ffffff;
+  --prio-secondary: rgba(15, 23, 42, 0.05);
+  --prio-muted-foreground: oklch(0.47 0.025 263);
+  --prio-border: rgba(15, 23, 42, 0.1);
+  --prio-primary: oklch(0.56 0.24 292);
+  --prio-electric: oklch(0.58 0.14 236);
+  --prio-positive: oklch(0.54 0.18 152);
+  --prio-caution: oklch(0.66 0.16 78);
+  --prio-destructive: oklch(0.58 0.21 15);
+  --prio-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark .prio-root,
+.dark .prio-modal-backdrop {
+  --prio-background: oklch(0.115 0.02 275);
+  --prio-foreground: oklch(0.97 0.006 260);
+  --prio-card: oklch(0.158 0.024 272 / 0.72);
+  --prio-card-solid: oklch(0.158 0.024 272);
+  --prio-secondary: oklch(0.205 0.025 265);
+  --prio-muted-foreground: oklch(0.64 0.025 263);
+  --prio-border: oklch(0.8 0.02 270 / 0.1);
+  --prio-primary: oklch(0.63 0.24 292);
+  --prio-electric: oklch(0.73 0.14 236);
+  --prio-positive: oklch(0.72 0.18 152);
+  --prio-caution: oklch(0.79 0.15 78);
+  --prio-destructive: oklch(0.66 0.21 15);
+}
+
+@keyframes prio-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.prio-root {
+  position: relative;
+  min-height: 100%;
+  color: var(--prio-foreground);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  animation: prio-page-enter 350ms var(--prio-ease) forwards;
+}
+
+.prio-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 15% -5%,
+      oklch(0.45 0.2 292 / 0.05),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 40% at 95% 100%,
+      oklch(0.55 0.14 236 / 0.03),
+      transparent 60%
+    );
+}
+
+.dark .prio-ambient-backdrop {
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 15% -5%,
+      oklch(0.45 0.2 292 / 0.1),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 40% at 95% 100%,
+      oklch(0.55 0.14 236 / 0.05),
+      transparent 60%
+    );
+}
+
+.prio-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header & Actions */
+.prio-btn-outline {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--prio-foreground);
+  background: transparent;
+  border: 1px solid var(--prio-border);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+
+.prio-btn-outline:hover:not(:disabled) {
+  background: var(--prio-secondary);
+  border-color: color-mix(in oklch, var(--prio-foreground) 22%, transparent);
+}
+
+.prio-btn-outline:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.prio-btn-primary {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--prio-primary);
+  border: 1px solid color-mix(in oklch, var(--prio-primary) 85%, #ffffff);
+  cursor: pointer;
+  transition: filter 160ms ease, box-shadow 180ms ease, transform 120ms ease;
+}
+
+.prio-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: 0 6px 20px -4px color-mix(in oklch, var(--prio-primary) 55%, transparent);
+}
+
+.prio-btn-premium {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--prio-primary),
+    color-mix(in oklch, var(--prio-primary) 72%, var(--prio-electric))
+  );
+  border: 1px solid color-mix(in oklch, var(--prio-primary) 75%, #ffffff);
+  cursor: pointer;
+  transition: filter 160ms ease, box-shadow 180ms ease, transform 120ms ease;
+}
+
+.prio-btn-premium:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 4px 14px -3px color-mix(in oklch, var(--prio-primary) 50%, transparent);
+}
+
+/* Mathematical Formula Strip */
+.prio-insight-strip {
+  background: color-mix(in oklch, var(--prio-primary) 4%, var(--prio-card));
+  border: 1px solid color-mix(in oklch, var(--prio-primary) 17%, var(--prio-border));
+  border-radius: 7px;
+  padding: 18px 21px;
+  margin-bottom: 24px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Search & Segmented Control */
+.prio-search-input {
+  width: 320px;
+  max-width: 100%;
+  height: 34px;
+  border-radius: 6px;
+  background: var(--prio-card);
+  border: 1px solid var(--prio-border);
+  color: var(--prio-foreground);
+  font-size: 12px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.prio-search-input::placeholder {
+  color: var(--prio-muted-foreground);
+}
+
+.prio-search-input:focus {
+  outline: none;
+  border-color: color-mix(in oklch, var(--prio-primary) 55%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--prio-primary) 18%, transparent);
+}
+
+.prio-segments {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--prio-border);
+  background: var(--prio-card);
+}
+
+.prio-segment-btn {
+  padding: 5px 11px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--prio-muted-foreground);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.prio-segment-btn:hover {
+  color: var(--prio-foreground);
+}
+
+.prio-segment-btn.is-active {
+  background: var(--prio-secondary);
+  color: var(--prio-foreground);
+}
+
+/* Panel & Table View */
+.prio-panel {
+  background: var(--prio-card);
+  border: 1px solid var(--prio-border);
+  border-radius: 7px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.prio-table-scroll {
+  overflow-x: auto;
+}
+
+.prio-table-th {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--prio-muted-foreground);
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--prio-border);
+  white-space: nowrap;
+}
+
+.prio-table-row {
+  border-bottom: 1px solid var(--prio-border);
+  transition: background-color 160ms ease;
+}
+
+.prio-table-row:last-child {
+  border-bottom: none;
+}
+
+.prio-table-row:hover {
+  background: var(--prio-secondary);
+}
+
+.prio-score-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--prio-primary);
+  border: 1px solid color-mix(in oklch, var(--prio-primary) 25%, transparent);
+  background: color-mix(in oklch, var(--prio-primary) 8%, transparent);
+  padding: 5px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+/* 2-Column Card Grid View */
+.prio-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 767px) {
+  .prio-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.prio-item-card {
+  background: var(--prio-card);
+  border: 1px solid var(--prio-border);
+  border-radius: 8px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+.prio-item-card:hover {
+  border-color: color-mix(in oklch, var(--prio-primary) 35%, var(--prio-border));
+  transform: translateY(-2px);
+}
+
+/* 5-Column Kanban Pipeline View */
+.prio-kanban {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.prio-kanban-col {
+  background: color-mix(in oklch, var(--prio-secondary) 65%, var(--prio-card));
+  border: 1px solid var(--prio-border);
+  border-radius: 7px;
+  padding: 12px;
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+}
+
+.prio-kanban-card {
+  background: var(--prio-card);
+  border: 1px solid var(--prio-border);
+  border-radius: 6px;
+  padding: 12px;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.prio-kanban-card:hover {
+  border-color: color-mix(in oklch, var(--prio-primary) 42%, var(--prio-border));
+  transform: translateY(-1px);
+}
+
+/* Semantic Status Pills */
+.prio-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.prio-pill-positive {
+  color: var(--prio-positive);
+  background: color-mix(in oklch, var(--prio-positive) 12%, transparent);
+  border-color: color-mix(in oklch, var(--prio-positive) 25%, transparent);
+}
+
+.prio-pill-primary {
+  color: var(--prio-primary);
+  background: color-mix(in oklch, var(--prio-primary) 13%, transparent);
+  border-color: color-mix(in oklch, var(--prio-primary) 26%, transparent);
+}
+
+.prio-pill-electric {
+  color: var(--prio-electric);
+  background: color-mix(in oklch, var(--prio-electric) 12%, transparent);
+  border-color: color-mix(in oklch, var(--prio-electric) 25%, transparent);
+}
+
+.prio-pill-caution {
+  color: var(--prio-caution);
+  background: color-mix(in oklch, var(--prio-caution) 12%, transparent);
+  border-color: color-mix(in oklch, var(--prio-caution) 25%, transparent);
+}
+
+.prio-pill-neutral {
+  color: var(--prio-muted-foreground);
+  background: color-mix(in oklch, var(--prio-muted-foreground) 12%, transparent);
+  border-color: var(--prio-border);
+}
+
+/* Modal Surface */
+@keyframes prio-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.prio-modal-panel {
+  background: var(--prio-card-solid);
+  border: 1px solid var(--prio-border);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.55);
+  animation: prio-modal-in 200ms var(--prio-ease) both;
+}
+
+.prio-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .prio-search-input {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prio-root,
+  .prio-modal-panel {
+    animation: none;
+    transform: none;
+  }
+  .prio-item-card,
+  .prio-kanban-card,
+  .prio-btn-primary,
+  .prio-btn-outline {
+    transition: none;
+    transform: none;
+  }
+}

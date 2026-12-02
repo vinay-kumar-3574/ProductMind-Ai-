@@ -1,0 +1,475 @@
+/* ==========================================================================
+   ProductMind AI — Customer Feedback Explorer Design System
+   Dark-First OKLCH Spatial Surface + Swiss-Grid Precision + Restrained Motion
+   ========================================================================== */
+
+.fb-root,
+.fb-modal-backdrop {
+  --fb-background: #f8fafc;
+  --fb-foreground: oklch(0.18 0.02 265);
+  --fb-card: rgba(255, 255, 255, 0.92);
+  --fb-card-solid: #ffffff;
+  --fb-secondary: rgba(15, 23, 42, 0.045);
+  --fb-muted-foreground: oklch(0.47 0.025 263);
+  --fb-primary: oklch(0.56 0.24 292);
+  --fb-electric: oklch(0.58 0.14 236);
+  --fb-positive: oklch(0.56 0.16 164);
+  --fb-caution: oklch(0.66 0.16 78);
+  --fb-destructive: oklch(0.58 0.21 15);
+  --fb-border: rgba(15, 23, 42, 0.1);
+  --fb-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fb-root {
+  position: relative;
+  min-height: 100%;
+  color: var(--fb-foreground);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+}
+
+.dark .fb-root,
+.dark .fb-modal-backdrop {
+  --fb-background: oklch(0.115 0.02 275);
+  --fb-foreground: oklch(0.97 0.006 260);
+  --fb-card: oklch(0.158 0.024 272 / 0.72);
+  --fb-card-solid: oklch(0.158 0.024 272);
+  --fb-secondary: oklch(0.205 0.025 265);
+  --fb-muted-foreground: oklch(0.64 0.025 263);
+  --fb-primary: oklch(0.63 0.24 292);
+  --fb-electric: oklch(0.73 0.14 236);
+  --fb-positive: oklch(0.72 0.155 164);
+  --fb-caution: oklch(0.79 0.15 78);
+  --fb-destructive: oklch(0.66 0.21 15);
+  --fb-border: oklch(0.8 0.02 270 / 0.1);
+}
+
+/* Asymmetric Page Atmospheric Lighting */
+.fb-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(
+      ellipse 80% 50% at 20% -10%,
+      oklch(0.45 0.2 292 / 0.08),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 100% 0%,
+      oklch(0.55 0.14 236 / 0.06),
+      transparent 60%
+    );
+}
+
+.dark .fb-ambient-backdrop {
+  background:
+    radial-gradient(
+      ellipse 80% 50% at 20% -10%,
+      oklch(0.45 0.2 292 / 0.16),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 100% 0%,
+      oklch(0.55 0.14 236 / 0.1),
+      transparent 60%
+    );
+}
+
+/* Subtle Pointer-Tracking Atmosphere (very low opacity) */
+.fb-cursor-spotlight {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    560px circle at var(--fb-mx, 50%) var(--fb-my, 25%),
+    color-mix(in oklch, var(--fb-primary) 4.5%, transparent),
+    transparent 70%
+  );
+}
+
+.fb-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Route Entrance & Stagger */
+@keyframes fb-page-enter {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.fb-stagger-1,
+.fb-stagger-2,
+.fb-stagger-3,
+.fb-stagger-4 {
+  animation: fb-page-enter 400ms var(--fb-ease) both;
+}
+
+.fb-stagger-1 {
+  animation-delay: 0ms;
+}
+
+.fb-stagger-2 {
+  animation-delay: 45ms;
+}
+
+.fb-stagger-3 {
+  animation-delay: 90ms;
+}
+
+.fb-stagger-4 {
+  animation-delay: 135ms;
+}
+
+/* Restrained Surface Panels */
+.fb-surface {
+  background: var(--fb-card);
+  border: 1px solid var(--fb-border);
+  border-radius: 7px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* KPI Metric Cards */
+.fb-kpi-card {
+  background: var(--fb-card);
+  border: 1px solid var(--fb-border);
+  border-radius: 7px;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    transform 180ms var(--fb-ease),
+    background-color 180ms ease;
+}
+
+.fb-kpi-card:hover {
+  border-color: color-mix(in oklch, var(--fb-primary) 45%, var(--fb-border));
+  transform: translateY(-2px);
+}
+
+.fb-kpi-card.is-active {
+  border-color: color-mix(in oklch, var(--fb-primary) 65%, transparent);
+  background: color-mix(in oklch, var(--fb-primary) 8%, var(--fb-card));
+}
+
+.fb-kpi-value {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fb-foreground);
+}
+
+/* Primary Violet Action Button */
+.fb-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--fb-primary);
+  border: 1px solid color-mix(in oklch, var(--fb-primary) 85%, #ffffff);
+  cursor: pointer;
+  transition:
+    transform 180ms var(--fb-ease),
+    box-shadow 180ms var(--fb-ease),
+    filter 180ms ease;
+}
+
+.fb-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 20px -4px color-mix(in oklch, var(--fb-primary) 55%, transparent);
+}
+
+.fb-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Secondary & Outline Action Buttons */
+.fb-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fb-foreground);
+  background: transparent;
+  border: 1px solid var(--fb-border);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.fb-btn-outline:hover:not(:disabled) {
+  background: var(--fb-secondary);
+  border-color: color-mix(in oklch, var(--fb-foreground) 20%, transparent);
+}
+
+.fb-btn-outline:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Compact Dark Controls (Search & Selects) */
+.fb-control {
+  height: 34px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--fb-background);
+  border: 1px solid var(--fb-border);
+  color: var(--fb-foreground);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.fb-control:focus {
+  outline: none;
+  border-color: color-mix(in oklch, var(--fb-primary) 65%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--fb-primary) 18%, transparent);
+}
+
+/* Main Data Table Panel */
+.fb-table-panel {
+  background: var(--fb-card);
+  border: 1px solid var(--fb-border);
+  border-radius: 7px;
+  box-shadow: 0 8px 30px oklch(0.05 0.01 270 / 0.12);
+  overflow: hidden;
+}
+
+.fb-table-head-row {
+  background: color-mix(in oklch, var(--fb-background) 60%, var(--fb-card));
+  border-bottom: 1px solid var(--fb-border);
+}
+
+.fb-table-th {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--fb-muted-foreground);
+  padding: 11px 14px;
+  white-space: nowrap;
+}
+
+.fb-table-row {
+  border-bottom: 1px solid var(--fb-border);
+  transition:
+    background 180ms ease,
+    color 180ms ease;
+}
+
+.fb-table-row:last-child {
+  border-bottom: none;
+}
+
+.fb-table-row:hover {
+  background: var(--fb-secondary);
+}
+
+.fb-row-shift {
+  transition: transform 180ms var(--fb-ease);
+}
+
+.fb-table-row:hover .fb-row-shift {
+  transform: translateX(2px);
+}
+
+.fb-row-title {
+  color: var(--fb-foreground);
+  font-weight: 500;
+  transition: color 180ms ease;
+}
+
+.fb-table-row:hover .fb-row-title {
+  color: color-mix(in oklch, var(--fb-primary) 45%, var(--fb-foreground));
+}
+
+.fb-row-actions {
+  opacity: 0.65;
+  transition: opacity 180ms ease;
+}
+
+.fb-table-row:hover .fb-row-actions {
+  opacity: 1;
+}
+
+/* Card View Cards */
+.fb-grid-card {
+  background: var(--fb-card);
+  border: 1px solid var(--fb-border);
+  border-radius: 7px;
+  padding: 16px;
+  transition:
+    transform 180ms var(--fb-ease),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.fb-grid-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in oklch, var(--fb-primary) 48%, var(--fb-border));
+  box-shadow: 0 10px 26px -12px color-mix(in oklch, var(--fb-primary) 35%, transparent);
+}
+
+/* Semantic Chips */
+.fb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.fb-chip-positive {
+  color: var(--fb-positive);
+  background: color-mix(in oklch, var(--fb-positive) 12%, transparent);
+  border-color: color-mix(in oklch, var(--fb-positive) 22%, transparent);
+}
+
+.fb-chip-negative {
+  color: var(--fb-destructive);
+  background: color-mix(in oklch, var(--fb-destructive) 12%, transparent);
+  border-color: color-mix(in oklch, var(--fb-destructive) 22%, transparent);
+}
+
+.fb-chip-neutral {
+  color: var(--fb-muted-foreground);
+  background: color-mix(in oklch, var(--fb-muted-foreground) 12%, transparent);
+  border-color: var(--fb-border);
+}
+
+.fb-chip-caution {
+  color: var(--fb-caution);
+  background: color-mix(in oklch, var(--fb-caution) 12%, transparent);
+  border-color: color-mix(in oklch, var(--fb-caution) 22%, transparent);
+}
+
+.fb-chip-electric {
+  color: var(--fb-electric);
+  background: color-mix(in oklch, var(--fb-electric) 12%, transparent);
+  border-color: color-mix(in oklch, var(--fb-electric) 22%, transparent);
+}
+
+.fb-chip-primary {
+  color: var(--fb-primary);
+  background: color-mix(in oklch, var(--fb-primary) 13%, transparent);
+  border-color: color-mix(in oklch, var(--fb-primary) 24%, transparent);
+}
+
+/* Quiet Skeleton Loading Sweep */
+@keyframes fb-skeleton-sweep {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.fb-skeleton-bar {
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--fb-secondary) 85%, transparent) 25%,
+    color-mix(in oklch, var(--fb-primary) 12%, var(--fb-secondary)) 50%,
+    color-mix(in oklch, var(--fb-secondary) 85%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: fb-skeleton-sweep 1.6s ease-in-out infinite;
+}
+
+/* Modal Entrance (220ms scale 0.98 -> 1) */
+@keyframes fb-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.fb-modal-panel {
+  background: var(--fb-card-solid);
+  border: 1px solid var(--fb-border);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.55);
+  animation: fb-modal-in 220ms var(--fb-ease) both;
+}
+
+/* AI Agent Inner Card (Subtle Violet Tint) */
+.fb-agent-card {
+  background: color-mix(in oklch, var(--fb-primary) 7%, var(--fb-card-solid));
+  border: 1px solid color-mix(in oklch, var(--fb-primary) 24%, var(--fb-border));
+  border-radius: 7px;
+}
+
+/* Tabular Figures Utility */
+.fb-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .fb-btn-primary,
+  .fb-btn-outline,
+  .fb-control {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-stagger-1,
+  .fb-stagger-2,
+  .fb-stagger-3,
+  .fb-stagger-4,
+  .fb-modal-panel {
+    animation: none;
+    filter: none;
+    transform: none;
+  }
+  .fb-kpi-card,
+  .fb-grid-card,
+  .fb-btn-primary,
+  .fb-table-row,
+  .fb-row-shift {
+    transition: none;
+    transform: none;
+  }
+  .fb-cursor-spotlight {
+    display: none;
+  }
+  .fb-skeleton-bar {
+    animation: none;
+  }
+}

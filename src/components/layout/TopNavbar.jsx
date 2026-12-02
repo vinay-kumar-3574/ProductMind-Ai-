@@ -79,7 +79,7 @@ export function TopNavbar({ onOpenSearch, onOpenMobileMenu }) {
   }
 
   return (
-    <header className="h-14 sm:h-16 shrink-0 bg-white/90 dark:bg-[#0d111b]/82 backdrop-blur-[14px] border-b border-slate-200/80 dark:border-white/[0.07] px-3 sm:px-6 flex items-center justify-between gap-2 z-20 select-none">
+    <header className="h-14 sm:h-16 shrink-0 bg-white/90 dark:bg-[#0d111b]/85 backdrop-blur-[14px] border-b border-slate-200/80 dark:border-white/[0.07] px-3 sm:px-6 flex items-center justify-between gap-2 z-20 select-none">
       {/* Left: Mobile Drawer Button + Brand Mark + Breadcrumbs & Page Title */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
         {onOpenMobileMenu && (

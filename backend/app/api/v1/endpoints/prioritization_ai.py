@@ -141,6 +141,7 @@ async def analyze_prioritization(
 )
 async def list_prioritization_results(
     workspace_id: str = Query(..., description="Target workspace ID"),
+    search: Optional[str] = Query(None, description="Search query across feature name, explanation, and evidence"),
     limit: int = Query(100, ge=1, le=500),
     skip: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),
@@ -153,6 +154,7 @@ async def list_prioritization_results(
             user=current_user,
             limit=limit,
             skip=skip,
+            search=search,
         )
     except HTTPException:
         raise

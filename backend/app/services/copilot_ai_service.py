@@ -128,7 +128,53 @@ RULES:
 5. For prioritization, cite actual stored finalScore, factorScores, factorWeights, coveragePercentage, and usageAnalyticsEvidence.
 6. Distinguish verified facts from recommendations, and verified analytics from unavailable metrics (check missingDomains, dataLimitations, crossDomainLinks).
 7. If data is missing or modules cannot be reliably linked, state that explicitly.
-8. Keep the entire response concise (under 220 words) so it completes cleanly, using only relevant sections: Direct Answer, Key Findings, Supporting Evidence, Limitations, and Suggested Next Action."""
+8. Match response length and tone to the question: for simple or general questions, answer directly and naturally in 1-3 sentences without rigid headings or unnecessary metric dumps; for deep analytical workspace questions, stay concise (under 220 words) using only relevant sections."""
+
+CONVERSATIONAL_SYSTEM_PROMPT = """You are ProductMind AI, a helpful Product Manager Copilot.
+Respond naturally, warmly, and concisely in 1-2 short sentences.
+Do not dump workspace metrics, bulleted reports, or structured headings unless the user asks for workspace analysis."""
+
+CHITCHAT_EXACT = {
+    "hi",
+    "hii",
+    "hiii",
+    "hello",
+    "hey",
+    "heyy",
+    "yo",
+    "sup",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "how are you",
+    "how r u",
+    "whats up",
+    "what's up",
+    "thanks",
+    "thank you",
+    "thx",
+    "ok",
+    "okay",
+    "cool",
+    "great",
+    "nice",
+    "bye",
+    "goodbye",
+}
+
+
+def is_conversational_chitchat(question: str) -> bool:
+    """Returns True for greetings/casual chitchat with no workspace domain intent."""
+    cleaned = " ".join((question or "").lower().strip().rstrip("!?.,").split())
+    if not cleaned:
+        return False
+    if cleaned in CHITCHAT_EXACT:
+        return True
+    # Short greeting prefix like "hi there", "hello copilot", "hey team"
+    first_word = cleaned.split(" ", 1)[0]
+    if len(cleaned.split()) <= 3 and first_word in {"hi", "hii", "hiii", "hello", "hey", "thanks"}:
+        return True
+    return False
 
 
 def estimate_tokens(text: str) -> int:
@@ -209,6 +255,9 @@ def classify_question_intent(
     )
 
     ordered = classify_question_domains(question, history_messages=history_messages)
+
+    if not matched_domains and is_conversational_chitchat(question):
+        return "conversational", ordered, False
 
     if len(matched_domains) >= 2:
         intent = "cross_domain"
@@ -609,31 +658,49 @@ class CopilotAIService:
             intent_category, ordered_domains, is_follow_up = classify_question_intent(
                 bounded_question, history_messages=history_messages
             )
-            context_json, context_meta = self._build_bounded_context_payload(context, ordered_domains)
+            is_chitchat = intent_category == "conversational"
+            if is_chitchat:
+                context_json = "{}"
+                context_meta = {
+                    "orderedDomains": [],
+                    "contextTrimmed": False,
+                    "contextChars": 0,
+                    "contextEstimatedTokens": 0,
+                    "missingDomains": [],
+                    "partialSignals": [],
+                }
+                active_system_prompt = CONVERSATIONAL_SYSTEM_PROMPT
+                user_prompt = bounded_question
+                effective_max_tokens = min(self.max_output_tokens, 120)
+            else:
+                context_json, context_meta = self._build_bounded_context_payload(context, ordered_domains)
+                active_system_prompt = SYSTEM_PROMPT
+                user_prompt = (
+                    "<<<BEGIN_WORKSPACE_DATA>>>\n"
+                    f"{context_json}\n"
+                    "<<<END_WORKSPACE_DATA>>>\n\n"
+                    f"USER_QUESTION: {bounded_question}"
+                )
+                effective_max_tokens = self.max_output_tokens
+
             context_meta["intentCategory"] = intent_category
             context_meta["isFollowUp"] = is_follow_up
-            context_meta["dataLimitations"] = context.metadata.data_limitations
+            context_meta["dataLimitations"] = [] if is_chitchat else context.metadata.data_limitations
 
             # Step 4: Construct bounded message list
-            user_prompt = (
-                "<<<BEGIN_WORKSPACE_DATA>>>\n"
-                f"{context_json}\n"
-                "<<<END_WORKSPACE_DATA>>>\n\n"
-                f"USER_QUESTION: {bounded_question}"
-            )
             messages: List[BaseMessage] = [
-                SystemMessage(content=SYSTEM_PROMPT),
+                SystemMessage(content=active_system_prompt),
                 *history_messages,
                 HumanMessage(content=user_prompt),
             ]
 
             context_meta.update(
                 {
-                    "systemPromptTokens": estimate_tokens(SYSTEM_PROMPT),
+                    "systemPromptTokens": estimate_tokens(active_system_prompt),
                     "historyMessagesIncluded": len(history_messages),
                     "historyMessagesDropped": dropped_history_count,
                     "questionEstimatedTokens": estimate_tokens(bounded_question),
-                    "maxOutputTokens": self.max_output_tokens,
+                    "maxOutputTokens": effective_max_tokens,
                     "temperature": self.temperature,
                 }
             )
@@ -646,7 +713,7 @@ class CopilotAIService:
                 raw_answer = await self.llm_service.generate_chat(
                     messages,
                     temperature=self.temperature,
-                    max_output_tokens=self.max_output_tokens,
+                    max_output_tokens=effective_max_tokens,
                     max_retries=0,
                 )
             except AIAuthenticationException as exc:
@@ -730,7 +797,7 @@ class CopilotAIService:
                     output_tokens = d_out
                     total_tokens = d_tot
 
-            evidence = self._extract_evidence(context, ordered_domains, answer)
+            evidence = [] if is_chitchat else self._extract_evidence(context, ordered_domains, answer)
 
             return CopilotAIResponse(
                 answer=answer,

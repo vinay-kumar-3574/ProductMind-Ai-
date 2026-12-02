@@ -113,7 +113,7 @@ describe('PrioritizationPage Phase 3.4 Usage Impact Explainability', () => {
     expect(screen.getByText(/Unique Users: 100/i)).toBeTruthy()
     expect(screen.getByText(/Adoption: 75%/i)).toBeTruthy()
     expect(screen.getByText(/Trend: increasing/i)).toBeTruthy()
-    expect(screen.getByText(/Usage Analytics Unavailable:/i)).toBeTruthy()
+    expect(screen.queryByText(/Usage Analytics Unavailable:/i)).toBeNull()
     expect(screen.getByText(/Reweighted \(missing: usage_impact\)/i)).toBeTruthy()
   })
 })

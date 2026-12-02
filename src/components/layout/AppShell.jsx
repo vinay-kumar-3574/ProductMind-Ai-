@@ -44,9 +44,8 @@ export function AppShell() {
 
   return (
     <div
-      className={`pm-app-shell bg-slate-50 text-slate-900 dark:bg-[#0b0e17] dark:text-slate-100 ${
-        sidebarCollapsed ? 'collapsed' : ''
-      } ${mobileMenuOpen ? 'mobile-open' : ''}`}
+      className={`pm-app-shell bg-slate-50 text-slate-900 dark:bg-[#0b0e17] dark:text-slate-100 ${sidebarCollapsed ? 'collapsed' : ''
+        } ${mobileMenuOpen ? 'mobile-open' : ''}`}
     >
       {/* Cinematic Intro Animation on first visit or when replayed */}
       {!introSeen && (

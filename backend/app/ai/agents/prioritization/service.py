@@ -747,22 +747,27 @@ class PrioritizationService:
         user: User,
         limit: int = 100,
         skip: int = 0,
+        search: Optional[str] = None,
     ) -> List[PrioritizationResult]:
-        """Retrieves active prioritization results for a workspace."""
+        """Retrieves active prioritization results for a workspace with optional backend search."""
         await self.verify_workspace_access(user, workspace_id)
         ws_oid = ObjectId(workspace_id)
 
         if not self.prioritization_repo:
             return []
 
+        query_term = search.strip().lower() if isinstance(search, str) and search.strip() else None
+        fetch_limit = max(limit, 500) if query_term else limit
+        fetch_skip = 0 if query_term else skip
+
         scenarios = await self.prioritization_repo.find_active_by_workspace(
             workspace_id=ws_oid,
-            limit=limit,
-            skip=skip,
+            limit=fetch_limit,
+            skip=fetch_skip,
         )
 
         # Automatic detection of unprioritized eligible feature groups in workspace
-        if self.feature_group_repo is not None:
+        if not query_term and self.feature_group_repo is not None:
             try:
                 existing_fg_ids = {str(s.feature_group_id) for s in scenarios if s.feature_group_id}
                 all_eligible_groups = await self.feature_group_repo.find_by_workspace(
@@ -782,7 +787,22 @@ class PrioritizationService:
             except Exception as auto_detect_err:
                 logger.debug("Auto-prioritization check skipped: %s", auto_detect_err)
 
-        return [self._scenario_to_result(s) for s in scenarios]
+        results = [self._scenario_to_result(s) for s in scenarios]
+        if query_term:
+            filtered = []
+            for res in results:
+                haystack_parts = [
+                    res.group_name or "",
+                    res.explanation or "",
+                    res.priority_level or "",
+                    res.customer_pain_point_severity or "",
+                    " ".join(res.supporting_evidence or []),
+                ]
+                if query_term in " ".join(haystack_parts).lower():
+                    filtered.append(res)
+            return filtered[skip : skip + limit]
+
+        return results
 
     async def get_prioritization_result_by_id(
         self,

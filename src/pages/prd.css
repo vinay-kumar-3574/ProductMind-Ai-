@@ -1,0 +1,378 @@
+/* ==========================================================================
+   ProductMind AI — PRD Studio & Requirements Engine
+   Dark-First OKLCH Dual-Pane Authoring Surface + Print PDF Styles
+   ========================================================================== */
+
+.prd-root {
+  --prd-background: #f8fafc;
+  --prd-foreground: oklch(0.18 0.02 265);
+  --prd-card: rgba(255, 255, 255, 0.92);
+  --prd-secondary: rgba(15, 23, 42, 0.05);
+  --prd-muted-foreground: oklch(0.47 0.025 263);
+  --prd-border: rgba(15, 23, 42, 0.1);
+  --prd-primary: oklch(0.56 0.24 292);
+  --prd-electric: oklch(0.58 0.14 236);
+  --prd-positive: oklch(0.54 0.18 152);
+  --prd-caution: oklch(0.66 0.16 78);
+  --prd-destructive: oklch(0.58 0.21 15);
+  --prd-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  position: relative;
+  min-height: 100%;
+  color: var(--prd-foreground);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  animation: prd-page-enter 350ms var(--prd-ease) forwards;
+}
+
+.dark .prd-root {
+  --prd-background: oklch(0.115 0.02 275);
+  --prd-foreground: oklch(0.97 0.006 260);
+  --prd-card: oklch(0.158 0.024 272 / 0.72);
+  --prd-secondary: oklch(0.205 0.025 265);
+  --prd-muted-foreground: oklch(0.64 0.025 263);
+  --prd-border: oklch(0.8 0.02 270 / 0.1);
+  --prd-primary: oklch(0.63 0.24 292);
+  --prd-electric: oklch(0.73 0.14 236);
+  --prd-positive: oklch(0.72 0.18 152);
+  --prd-caution: oklch(0.79 0.15 78);
+  --prd-destructive: oklch(0.66 0.21 15);
+}
+
+@keyframes prd-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.prd-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 15% -5%,
+      oklch(0.45 0.2 292 / 0.05),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 40% at 95% 100%,
+      oklch(0.55 0.14 236 / 0.03),
+      transparent 60%
+    );
+}
+
+.dark .prd-ambient-backdrop {
+  background:
+    radial-gradient(
+      ellipse 70% 45% at 15% -5%,
+      oklch(0.45 0.2 292 / 0.1),
+      transparent 60%
+    ),
+    radial-gradient(
+      ellipse 55% 40% at 95% 100%,
+      oklch(0.55 0.14 236 / 0.05),
+      transparent 60%
+    );
+}
+
+.prd-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Header Action Buttons */
+.prd-btn-outline {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--prd-foreground);
+  background: transparent;
+  border: 1px solid var(--prd-border);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.prd-btn-outline:hover:not(:disabled) {
+  background: var(--prd-secondary);
+  border-color: color-mix(in oklch, var(--prd-foreground) 22%, transparent);
+}
+
+.prd-btn-outline:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.prd-btn-ghost {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--prd-muted-foreground);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.prd-btn-ghost:hover:not(:disabled) {
+  background: var(--prd-secondary);
+  color: var(--prd-foreground);
+}
+
+.prd-btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.prd-btn-premium {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--prd-primary),
+    color-mix(in oklch, var(--prd-primary) 72%, var(--prd-electric))
+  );
+  border: 1px solid color-mix(in oklch, var(--prd-primary) 80%, #ffffff);
+  cursor: pointer;
+  transition: filter 160ms ease, box-shadow 180ms ease;
+}
+
+.prd-btn-premium:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 20px -4px color-mix(in oklch, var(--prd-primary) 55%, transparent);
+}
+
+.prd-btn-premium:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Linked Feature Breadcrumb Strip */
+.prd-demo-note {
+  background: var(--prd-card);
+  border: 1px solid var(--prd-border);
+  border-radius: 7px;
+  padding: 10px 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Dual-Pane Architecture */
+.prd-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.prd-aside {
+  padding: 0 10px 0 0;
+}
+
+.prd-document-pane {
+  min-width: 0;
+}
+
+@media (min-width: 1025px) {
+  .prd-root {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .prd-content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .prd-layout {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .prd-aside {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prd-aside-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .prd-document-pane {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .prd-panel.prd-document {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+.prd-doc-btn {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.prd-doc-btn:hover {
+  background: color-mix(in oklch, var(--prd-secondary) 65%, transparent);
+}
+
+.prd-doc-btn.is-active {
+  background: var(--prd-secondary);
+  border-color: var(--prd-border);
+}
+
+/* Main Document Authoring Surface */
+.prd-panel.prd-document {
+  background: var(--prd-card);
+  border: 1px solid var(--prd-border);
+  border-radius: 7px;
+  padding: 32px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Review & Lifecycle Action Bar */
+.prd-review-bar {
+  margin: 28px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--prd-border);
+  border-bottom: 1px solid var(--prd-border);
+}
+
+/* 13 Structured Sections */
+.prd-section-block {
+  padding: 4px 0;
+}
+
+.prd-section-heading {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--prd-foreground);
+  margin: 28px 0 12px;
+}
+
+.prd-section-block:first-child .prd-section-heading {
+  margin-top: 0;
+}
+
+.prd-section-body {
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--prd-muted-foreground);
+  white-space: pre-line;
+}
+
+.prd-section-actions {
+  opacity: 0.45;
+  transition: opacity 150ms ease;
+}
+
+.prd-section-block:hover .prd-section-actions {
+  opacity: 1;
+}
+
+.prd-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1024px) {
+  .prd-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .prd-aside {
+    padding: 0;
+  }
+
+  .prd-panel.prd-document {
+    padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prd-root {
+    animation: none;
+    transform: none;
+  }
+}
+
+@media print {
+  .prd-ambient-backdrop,
+  .prd-header-actions,
+  .prd-aside,
+  .prd-demo-note,
+  .prd-review-bar,
+  .prd-section-actions {
+    display: none !important;
+  }
+
+  .prd-root,
+  .prd-content,
+  .prd-layout,
+  .prd-document-pane,
+  .prd-panel.prd-document {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .prd-section-body,
+  .prd-section-heading {
+    color: #111111 !important;
+  }
+}
