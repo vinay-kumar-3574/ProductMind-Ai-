@@ -178,59 +178,66 @@ class FeatureIntelligenceService:
         candidate_lookup = {c.feedback_id: c for c in candidates}
 
         # ---------------------------------------------------------------------
-        # Stage 3 & 4: LLM Semantic Grouping Execution with Bounded Batches
+        # Stage 3 & 4: LLM Semantic Grouping Execution with Bounded Concurrency
         # ---------------------------------------------------------------------
         # Limit candidate chunk size to 6 to guarantee complete, untruncated JSON within token limits
-        BATCH_CHUNK_SIZE = 6
+        provider_name = getattr(getattr(self.agent, "llm_service", None), "provider_name", "groq")
+        BATCH_CHUNK_SIZE = 30 if provider_name == "google" else 3
         candidate_batches = [
             candidates[i:i + BATCH_CHUNK_SIZE]
             for i in range(0, len(candidates), BATCH_CHUNK_SIZE)
         ]
 
+        batch_max_tokens = 8192 if provider_name == "google" else 3072
+        semaphore = asyncio.Semaphore(2)
+
+        async def _run_batch(batch_idx: int, batch_candidates: List[FeatureRequestCandidate]):
+            async with semaphore:
+                try:
+                    agent_exec = await self.agent.execute(
+                        input_data={
+                            "candidates": batch_candidates,
+                            "confidence_threshold": confidence_threshold,
+                            "min_group_size": min_group_size,
+                        },
+                        temperature=0.1,
+                        max_output_tokens=batch_max_tokens,
+                    )
+                    sanitized, ungrouped = validate_and_sanitize_groups(
+                        agent_output=agent_exec.data,
+                        candidates=batch_candidates,
+                        confidence_threshold=confidence_threshold,
+                        min_group_size=min_group_size,
+                    )
+                    return sanitized, ungrouped, agent_exec.metadata.model_dump(), None
+                except Exception as batch_err:
+                    logger.error(
+                        "Feature grouping batch %d/%d failed: %s",
+                        batch_idx + 1,
+                        len(candidate_batches),
+                        batch_err,
+                    )
+                    return [], [c.feedback_id for c in batch_candidates], None, batch_err
+
+        batch_results = await asyncio.gather(
+            *[_run_batch(idx, batch) for idx, batch in enumerate(candidate_batches)]
+        )
+
         all_sanitized_groups: List[FeatureGroupAnalysis] = []
         all_ungrouped_ids: List[str] = []
         batch_metadata: List[Dict[str, Any]] = []
+        first_err: Optional[Exception] = None
 
-        for batch_idx, batch_candidates in enumerate(candidate_batches):
-            # If not first batch, apply a slight buffer to avoid RPM/TPM bursts
-            if batch_idx > 0:
-                await asyncio.sleep(2.0)
+        for sanitized, ungrouped, meta, err in batch_results:
+            if err is not None and first_err is None:
+                first_err = err
+            all_sanitized_groups.extend(sanitized)
+            all_ungrouped_ids.extend(ungrouped)
+            if meta is not None:
+                batch_metadata.append(meta)
 
-            try:
-                agent_exec = await self.agent.execute(
-                    input_data={
-                        "candidates": batch_candidates,
-                        "confidence_threshold": confidence_threshold,
-                        "min_group_size": min_group_size,
-                    },
-                    temperature=0.1,
-                    max_output_tokens=4096,
-                )
-
-                batch_output = agent_exec.data
-                batch_metadata.append(agent_exec.metadata.model_dump())
-
-                sanitized, ungrouped = validate_and_sanitize_groups(
-                    agent_output=batch_output,
-                    candidates=batch_candidates,
-                    confidence_threshold=confidence_threshold,
-                    min_group_size=min_group_size,
-                )
-                all_sanitized_groups.extend(sanitized)
-                all_ungrouped_ids.extend(ungrouped)
-
-            except Exception as batch_err:
-                logger.error(
-                    "Feature grouping batch %d/%d failed: %s",
-                    batch_idx + 1,
-                    len(candidate_batches),
-                    batch_err,
-                )
-                # If this is the only batch or no groups have been created, re-raise to notify user
-                if len(candidate_batches) == 1 or not all_sanitized_groups:
-                    raise batch_err
-                # Otherwise, record failed batch items as ungrouped and continue with remaining batches
-                all_ungrouped_ids.extend([c.feedback_id for c in batch_candidates])
+        if first_err is not None and (len(candidate_batches) == 1 or not all_sanitized_groups):
+            raise first_err
 
         sanitized_groups = all_sanitized_groups
         ungrouped_ids = list(dict.fromkeys(all_ungrouped_ids))

@@ -27,7 +27,7 @@ from app.ai.exceptions import (
     AITimeoutException,
     AIProviderException,
 )
-from app.ai.llm_service import LLMService, get_llm_service
+from app.ai.llm_service import LLMService, get_agent_llm_service
 from app.api.dependencies import (
     get_current_user,
     get_feature_group_repository,
@@ -49,7 +49,7 @@ router = APIRouter(prefix="/ai/features", tags=["AI Feature Intelligence"])
 
 
 def get_feature_intelligence_service(
-    llm_service: LLMService = Depends(get_llm_service),
+    llm_service: LLMService = Depends(get_agent_llm_service("feature_intelligence")),
     feature_group_repo: FeatureGroupRepository = Depends(get_feature_group_repository),
     feedback_repo: FeedbackRepository = Depends(get_feedback_repository),
     workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),

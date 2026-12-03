@@ -25,7 +25,7 @@ from app.ai.exceptions import (
     AIServiceException,
     AIProviderException,
 )
-from app.ai.llm_service import LLMService
+from app.ai.llm_service import get_llm_service
 from app.core.enums import PlatformRole
 from app.database.collections import Collections
 from app.models.auth import User
@@ -81,7 +81,7 @@ class PrioritizationBackgroundWorker:
         Dispatches background task to prioritize eligible feature groups automatically.
         Safe to call fire-and-forget from endpoints, services, or background pipelines.
         """
-        if not db or not workspace_id or not ObjectId.is_valid(str(workspace_id)):
+        if db is None or not workspace_id or not ObjectId.is_valid(str(workspace_id)):
             return
 
         loop = asyncio.get_event_loop()
@@ -128,7 +128,7 @@ class PrioritizationBackgroundWorker:
             )
 
             # Build service with real agent & repositories
-            llm_service = LLMService()
+            llm_service = get_llm_service("prioritization")
             agent = PrioritizationAgent(llm_service=llm_service)
             service = PrioritizationService(
                 agent=agent,

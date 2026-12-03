@@ -198,7 +198,7 @@ class GroqProvider(BaseLLMProvider):
         """Invokes Groq and returns sanitized generated text response with bounded 429 backoff."""
         client = self.get_chat_model(**kwargs)
         attempt = 0
-        max_rate_limit_retries = 3
+        max_rate_limit_retries = 1
 
         while True:
             self.metrics.total_requests += 1
@@ -265,7 +265,7 @@ class GroqProvider(BaseLLMProvider):
         """
         client = self.get_chat_model(**kwargs)
         attempt = 0
-        max_rate_limit_retries = 3
+        max_rate_limit_retries = 1
 
         # Configure structured chain with include_raw=True where supported for token tracking
         has_raw = True

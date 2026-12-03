@@ -23,7 +23,7 @@ from app.ai.exceptions import (
     AIServiceException,
     AIProviderException,
 )
-from app.ai.llm_service import LLMService
+from app.ai.llm_service import get_llm_service
 from app.core.enums import FeedbackProcessingStatus, PlatformRole
 from app.models.auth import User
 from app.models.feedback import FeedbackItem
@@ -126,7 +126,7 @@ class FeedbackAIBackgroundWorker:
             membership_repo = WorkspaceMembershipRepository(db)
 
             # Build service with repositories and real agent
-            llm_service = LLMService()
+            llm_service = get_llm_service("feedback_intelligence")
             agent = FeedbackIntelligenceAgent(llm_service=llm_service)
             service = FeedbackIntelligenceService(
                 agent=agent,

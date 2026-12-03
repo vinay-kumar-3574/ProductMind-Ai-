@@ -24,7 +24,7 @@ from app.ai.exceptions import (
     AITimeoutException,
     AIProviderException,
 )
-from app.ai.llm_service import LLMService, get_llm_service
+from app.ai.llm_service import LLMService, get_agent_llm_service
 from app.api.dependencies import (
     get_current_user,
     get_feedback_repository,
@@ -44,7 +44,7 @@ router = APIRouter(prefix="/ai/feedback", tags=["AI Feedback Intelligence"])
 
 
 def get_feedback_intelligence_service(
-    llm_service: LLMService = Depends(get_llm_service),
+    llm_service: LLMService = Depends(get_agent_llm_service("feedback_intelligence")),
     feedback_repo: FeedbackRepository = Depends(get_feedback_repository),
     workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),

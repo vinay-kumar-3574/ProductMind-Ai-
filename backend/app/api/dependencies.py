@@ -356,10 +356,10 @@ async def get_optional_current_user(
 # AI LLM Service Dependency
 # -------------------------------------------------------------------------
 
-def get_ai_service():
-    """Provides the active LLMService singleton for AI endpoint handlers."""
+def get_ai_service(agent_name: Optional[str] = None):
+    """Provides an active LLMService singleton, optionally scoped to an agent."""
     from app.ai.llm_service import get_llm_service
-    return get_llm_service()
+    return get_llm_service(agent_name)
 
 
 def get_copilot_conversation_service(
@@ -383,7 +383,7 @@ def get_copilot_conversation_service(
     )
     ai_service = CopilotAIService(
         context_service=context_service,
-        llm_service=get_ai_service(),
+        llm_service=get_ai_service("copilot"),
     )
     return CopilotConversationService(
         workspace_repo=WorkspaceRepository(db),

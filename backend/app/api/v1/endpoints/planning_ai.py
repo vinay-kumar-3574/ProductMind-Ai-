@@ -28,7 +28,7 @@ from app.ai.exceptions import (
     AITimeoutException,
     AIProviderException,
 )
-from app.ai.llm_service import LLMService, get_llm_service
+from app.ai.llm_service import LLMService, get_agent_llm_service
 from app.api.dependencies import (
     get_current_user,
     get_prd_repository,
@@ -54,7 +54,7 @@ router = APIRouter(prefix="/ai/planning", tags=["AI Product Planning"])
 
 
 def get_product_planning_service(
-    llm_service: LLMService = Depends(get_llm_service),
+    llm_service: LLMService = Depends(get_agent_llm_service("product_planning")),
     prd_repo: PRDRepository = Depends(get_prd_repository),
     feature_group_repo: FeatureGroupRepository = Depends(get_feature_group_repository),
     prioritization_repo: PrioritizationScenarioRepository = Depends(get_prioritization_scenario_repository),

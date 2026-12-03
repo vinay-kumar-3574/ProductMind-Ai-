@@ -5,6 +5,7 @@ evidence-grounded PRDs, user stories, acceptance criteria, technical requirement
 success metrics, risk analysis, and roadmap recommendations.
 """
 
+import asyncio
 from datetime import datetime, timezone
 import logging
 import time
@@ -278,7 +279,7 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
                     )
                 )
             try:
-                result = await self.llm_service.provider.ainvoke_structured(
+                result = await self.llm_service.generate_structured(
                     schema=schema,
                     messages=call_messages,
                     temperature=0.1,
@@ -379,34 +380,100 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
             strategic_context=strategic_context,
         )
         validated_inputs = self.validate_input(inputs)
-        stage_budget = min(max(int(max_output_tokens or 950), 700), 950)
+        is_google = self.llm_service.provider_name == "google"
+        stage_budget = (
+            min(max(int(max_output_tokens or 2400), 1800), 4096)
+            if is_google
+            else min(max(int(max_output_tokens or 950), 700), 950)
+        )
         total_attempts = 0
 
-        # Stage 1a & 1b: Core PRD sections split cleanly to stay strictly under Groq OTPM limits
         narrative_messages = prd_narrative_prompt.format_messages(**validated_inputs)
-        stage1a_out, attempts1a = await self._ainvoke_stage_structured(
-            stage_name="core_prd_narrative",
-            schema=CorePRDNarrativeOutput,
-            messages=narrative_messages,
-            max_retries=max_retries,
-            max_output_tokens=stage_budget,
-        )
-        total_attempts += attempts1a
+        req_messages = prd_requirements_prompt.format_messages(**validated_inputs)
+        stories_messages = user_stories_prompt.format_messages(**validated_inputs)
+        tech_messages = technical_specs_prompt.format_messages(**validated_inputs)
 
-        # Support legacy full-PRD mock responses cleanly while always splitting real CorePRDNarrativeOutput
-        if getattr(stage1a_out, "prd", None) is not None:
-            prd_doc = stage1a_out.prd
+        if is_google:
+            # On Google Gemini, run all 4 independent PRD stages concurrently to cut wall-clock latency ~3x
+            (
+                (stage1a_out, attempts1a),
+                (stage1b_out, attempts1b),
+                (stage2_out, attempts2),
+                (stage3_out, attempts3),
+            ) = await asyncio.gather(
+                self._ainvoke_stage_structured(
+                    stage_name="core_prd_narrative",
+                    schema=CorePRDNarrativeOutput,
+                    messages=narrative_messages,
+                    max_retries=max_retries,
+                    max_output_tokens=stage_budget,
+                ),
+                self._ainvoke_stage_structured(
+                    stage_name="core_prd_requirements",
+                    schema=CorePRDRequirementsOutput,
+                    messages=req_messages,
+                    max_retries=max_retries,
+                    max_output_tokens=stage_budget,
+                ),
+                self._ainvoke_stage_structured(
+                    stage_name="user_stories",
+                    schema=UserStoriesAgentOutput,
+                    messages=stories_messages,
+                    max_retries=max_retries,
+                    max_output_tokens=stage_budget,
+                ),
+                self._ainvoke_stage_structured(
+                    stage_name="technical_specifications",
+                    schema=TechnicalSpecsAgentOutput,
+                    messages=tech_messages,
+                    max_retries=max_retries,
+                    max_output_tokens=stage_budget,
+                ),
+            )
+            total_attempts += attempts1a + attempts1b + attempts2 + attempts3
         else:
-            req_messages = prd_requirements_prompt.format_messages(**validated_inputs)
-            stage1b_out, attempts1b = await self._ainvoke_stage_structured(
-                stage_name="core_prd_requirements",
-                schema=CorePRDRequirementsOutput,
-                messages=req_messages,
+            # On Groq, run sequentially with compact token budgets to respect free-tier OTPM limits
+            stage1a_out, attempts1a = await self._ainvoke_stage_structured(
+                stage_name="core_prd_narrative",
+                schema=CorePRDNarrativeOutput,
+                messages=narrative_messages,
                 max_retries=max_retries,
                 max_output_tokens=stage_budget,
             )
-            total_attempts += attempts1b
+            total_attempts += attempts1a
+            stage1b_out = None
+            if getattr(stage1a_out, "prd", None) is None:
+                stage1b_out, attempts1b = await self._ainvoke_stage_structured(
+                    stage_name="core_prd_requirements",
+                    schema=CorePRDRequirementsOutput,
+                    messages=req_messages,
+                    max_retries=max_retries,
+                    max_output_tokens=stage_budget,
+                )
+                total_attempts += attempts1b
 
+            stage2_out, attempts2 = await self._ainvoke_stage_structured(
+                stage_name="user_stories",
+                schema=UserStoriesAgentOutput,
+                messages=stories_messages,
+                max_retries=max_retries,
+                max_output_tokens=stage_budget,
+            )
+            total_attempts += attempts2
+
+            stage3_out, attempts3 = await self._ainvoke_stage_structured(
+                stage_name="technical_specifications",
+                schema=TechnicalSpecsAgentOutput,
+                messages=tech_messages,
+                max_retries=max_retries,
+                max_output_tokens=stage_budget,
+            )
+            total_attempts += attempts3
+
+        # Support legacy full-PRD mock responses cleanly while always assembling staged outputs
+        if getattr(stage1a_out, "prd", None) is not None:
+            prd_doc = stage1a_out.prd
+        else:
             prd_doc = ProductRequirementsDocument.model_validate(
                 {
                     "title": getattr(stage1a_out, "title", ""),
@@ -448,16 +515,6 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
                 provider=self.llm_service.provider_name,
             )
 
-        # Stage 2: User stories and acceptance criteria
-        stories_messages = user_stories_prompt.format_messages(**validated_inputs)
-        stage2_out, attempts2 = await self._ainvoke_stage_structured(
-            stage_name="user_stories",
-            schema=UserStoriesAgentOutput,
-            messages=stories_messages,
-            max_retries=max_retries,
-            max_output_tokens=stage_budget,
-        )
-        total_attempts += attempts2
         generated_stories = getattr(stage2_out, "user_stories", None) or []
         if not generated_stories:
             raise AISchemaValidationException(
@@ -465,16 +522,6 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
                 provider=self.llm_service.provider_name,
             )
 
-        # Stage 3: Technical specifications, success metrics, risks, and roadmap
-        tech_messages = technical_specs_prompt.format_messages(**validated_inputs)
-        stage3_out, attempts3 = await self._ainvoke_stage_structured(
-            stage_name="technical_specifications",
-            schema=TechnicalSpecsAgentOutput,
-            messages=tech_messages,
-            max_retries=max_retries,
-            max_output_tokens=stage_budget,
-        )
-        total_attempts += attempts3
         generated_tech = getattr(stage3_out, "technical_requirements", None) or []
         generated_metrics = getattr(stage3_out, "success_metrics", None) or []
         generated_risks = getattr(stage3_out, "risk_analysis", None) or []

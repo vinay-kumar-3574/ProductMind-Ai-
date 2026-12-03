@@ -19,6 +19,7 @@ from app.ai.config import AISettings, ai_settings
 from app.ai.exceptions import (
     AIServiceException,
     AIConfigurationException,
+    AIRateLimitException,
 )
 from app.ai.providers.base import BaseLLMProvider
 from app.ai.providers import get_provider
@@ -41,6 +42,24 @@ class LLMService:
     ):
         self.settings: AISettings = settings or ai_settings
         self.provider: BaseLLMProvider = provider or get_provider(self.settings)
+        self._explicit_provider_injected: bool = provider is not None
+        self._fallback_providers: Dict[str, BaseLLMProvider] = {}
+
+    def _get_fallback_provider(self) -> Optional[BaseLLMProvider]:
+        """
+        Returns the alternate free-tier provider (Google <-> Groq only) when the primary
+        provider hits a 429 rate limit and the alternate key is configured.
+        """
+        if self._explicit_provider_injected:
+            return None
+        current = self.provider_name
+        alternate = "groq" if current == "google" else ("google" if current == "groq" else None)
+        if not alternate or not self.settings.is_provider_configured(alternate):
+            return None
+        if alternate not in self._fallback_providers:
+            alt_settings = self.settings.for_provider(alternate)
+            self._fallback_providers[alternate] = get_provider(alt_settings)
+        return self._fallback_providers[alternate]
 
     @property
     def is_configured(self) -> bool:
@@ -80,7 +99,19 @@ class LLMService:
             messages.append(SystemMessage(content=system_instruction.strip()))
         messages.append(HumanMessage(content=prompt.strip()))
 
-        return await self.provider.ainvoke_text(messages, **kwargs)
+        try:
+            return await self.provider.ainvoke_text(messages, **kwargs)
+        except AIRateLimitException:
+            fallback = self._get_fallback_provider()
+            if fallback is None:
+                raise
+            logger.warning(
+                "Primary provider '%s' rate-limited on generate_text; falling back to '%s' (%s).",
+                self.provider_name,
+                fallback.provider_name,
+                fallback.model_name,
+            )
+            return await fallback.ainvoke_text(messages, **kwargs)
 
     async def generate_chat(
         self,
@@ -120,7 +151,19 @@ class LLMService:
                     provider=self.provider_name,
                 )
 
-        return await self.provider.ainvoke_text(normalized_messages, **kwargs)
+        try:
+            return await self.provider.ainvoke_text(normalized_messages, **kwargs)
+        except AIRateLimitException:
+            fallback = self._get_fallback_provider()
+            if fallback is None:
+                raise
+            logger.warning(
+                "Primary provider '%s' rate-limited on generate_chat; falling back to '%s' (%s).",
+                self.provider_name,
+                fallback.provider_name,
+                fallback.model_name,
+            )
+            return await fallback.ainvoke_text(normalized_messages, **kwargs)
 
     async def generate_structured(
         self,
@@ -152,21 +195,52 @@ class LLMService:
                 call_messages.append(SystemMessage(content=system_instruction.strip()))
             call_messages.append(HumanMessage(content=prompt.strip()))
 
-        return await self.provider.ainvoke_structured(target_schema, call_messages, **kwargs)
+        try:
+            return await self.provider.ainvoke_structured(target_schema, call_messages, **kwargs)
+        except AIRateLimitException:
+            fallback = self._get_fallback_provider()
+            if fallback is None:
+                raise
+            logger.warning(
+                "Primary provider '%s' rate-limited on generate_structured (%s); falling back to '%s' (%s).",
+                self.provider_name,
+                target_schema.__name__,
+                fallback.provider_name,
+                fallback.model_name,
+            )
+            return await fallback.ainvoke_structured(target_schema, call_messages, **kwargs)
 
 
-# Singleton LLM service cache
+# Singleton LLM service cache (global + per-agent)
 _global_llm_service: Optional[LLMService] = None
+_agent_llm_services: Dict[str, LLMService] = {}
 
 
-def get_llm_service() -> LLMService:
+def get_llm_service(agent_name: Optional[str] = None) -> LLMService:
     """
-    FastAPI dependency returning the active LLMService singleton instance.
+    FastAPI dependency / factory returning the active LLMService singleton instance,
+    optionally scoped to a specific agent's free-tier provider & model overrides.
     """
     global _global_llm_service
-    if _global_llm_service is None:
-        _global_llm_service = LLMService()
-    return _global_llm_service
+    if not agent_name:
+        if _global_llm_service is None:
+            _global_llm_service = LLMService()
+        return _global_llm_service
+
+    key = agent_name.strip().lower()
+    if key not in _agent_llm_services:
+        agent_settings = ai_settings.for_agent(key)
+        _agent_llm_services[key] = LLMService(settings=agent_settings)
+    return _agent_llm_services[key]
+
+
+def get_agent_llm_service(agent_name: str):
+    """
+    Returns a zero-arg FastAPI Depends-compatible callable for an agent-scoped LLMService.
+    """
+    def _dependency() -> LLMService:
+        return get_llm_service(agent_name)
+    return _dependency
 
 
 def create_llm_service(
