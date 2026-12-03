@@ -62,6 +62,7 @@ export function TopNavbar({ onOpenSearch, onOpenMobileMenu }) {
     if (path === '/competitors') return { title: 'Competitor Intelligence', parent: 'Market Research' }
     if (path === '/journey') return { title: 'Customer Journey Mapping', parent: 'Customer Experience' }
     if (path === '/reports') return { title: 'Reports & Analytics', parent: 'Executive' }
+    if (path === '/iam-access') return { title: 'IAM Access', parent: 'Governance' }
     if (path === '/history') return { title: 'Activity History & Undo', parent: 'Audit' }
     if (path === '/settings') return { title: 'Settings', parent: 'Preferences' }
     return { title: 'Overview', parent: 'Workspace' }

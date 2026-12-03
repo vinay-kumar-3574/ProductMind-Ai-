@@ -313,6 +313,12 @@ class ProductPlanningService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: user is not an active member of this workspace",
             )
+        from app.core.iam import get_effective_permissions
+        if "prd" not in get_effective_permissions(membership=membership):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="IAM Access Denied: You do not have permission to access 'prd' in this workspace.",
+            )
 
     async def generate_plan(
         self,

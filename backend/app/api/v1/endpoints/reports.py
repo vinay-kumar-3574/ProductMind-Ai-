@@ -37,7 +37,7 @@ from app.api.dependencies import (
     get_workspace_membership_repository,
     get_workspace_repository,
 )
-from app.api.workspace_access import load_accessible_workspace
+from app.api.workspace_access import require_workspace_module_access
 from app.database.objectid import PyObjectId
 from app.models.auth import User, Workspace
 from app.models.reporting import SavedReport
@@ -166,8 +166,8 @@ async def list_saved_reports(
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
     saved_report_repo: SavedReportRepository = Depends(get_saved_report_repository),
 ) -> SavedReportListResponse:
-    workspace, _, _, _ = await load_accessible_workspace(
-        workspace_id, current_user, workspace_repo, membership_repo
+    workspace, _, _, _ = await require_workspace_module_access(
+        "reports", workspace_id, current_user, workspace_repo, membership_repo
     )
     filter_query: Dict[str, Any] = {}
     if is_favorite is not None:
@@ -202,8 +202,8 @@ async def create_saved_report(
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
     saved_report_repo: SavedReportRepository = Depends(get_saved_report_repository),
 ) -> SavedReportResponse:
-    workspace, _, _, _ = await load_accessible_workspace(
-        workspace_id, current_user, workspace_repo, membership_repo
+    workspace, _, _, _ = await require_workspace_module_access(
+        "reports", workspace_id, current_user, workspace_repo, membership_repo
     )
     model = SavedReport(
         workspaceId=workspace.id,
@@ -231,8 +231,8 @@ async def get_saved_report(
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
     saved_report_repo: SavedReportRepository = Depends(get_saved_report_repository),
 ) -> SavedReportResponse:
-    workspace, _, _, _ = await load_accessible_workspace(
-        workspace_id, current_user, workspace_repo, membership_repo
+    workspace, _, _, _ = await require_workspace_module_access(
+        "reports", workspace_id, current_user, workspace_repo, membership_repo
     )
     report = await saved_report_repo.find_by_workspace_and_id(workspace.id, report_id)
     if not report:
@@ -257,8 +257,8 @@ async def update_saved_report(
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
     saved_report_repo: SavedReportRepository = Depends(get_saved_report_repository),
 ) -> SavedReportResponse:
-    workspace, _, _, _ = await load_accessible_workspace(
-        workspace_id, current_user, workspace_repo, membership_repo
+    workspace, _, _, _ = await require_workspace_module_access(
+        "reports", workspace_id, current_user, workspace_repo, membership_repo
     )
     existing = await saved_report_repo.find_by_workspace_and_id(workspace.id, report_id)
     if not existing:
@@ -307,8 +307,8 @@ async def delete_saved_report(
     membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
     saved_report_repo: SavedReportRepository = Depends(get_saved_report_repository),
 ) -> Dict[str, Any]:
-    workspace, _, _, _ = await load_accessible_workspace(
-        workspace_id, current_user, workspace_repo, membership_repo
+    workspace, _, _, _ = await require_workspace_module_access(
+        "reports", workspace_id, current_user, workspace_repo, membership_repo
     )
     existing = await saved_report_repo.find_by_workspace_and_id(workspace.id, report_id)
     if not existing:

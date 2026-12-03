@@ -77,6 +77,27 @@ class WorkspaceMembershipRepository(BaseRepository[WorkspaceMembership]):
         docs = await cursor.to_list(length=limit)
         return [WorkspaceMembership.from_mongo(doc) for doc in docs]
 
+    async def update_membership_iam(
+        self,
+        workspace_id: Any,
+        user_id: Any,
+        permissions: Optional[List[str]] = None,
+        role: Optional[UserRole] = None,
+    ) -> Optional[WorkspaceMembership]:
+        ws_oid = self._ensure_object_id(workspace_id)
+        user_oid = self._ensure_object_id(user_id)
+        updates: Dict[str, Any] = {"updatedAt": datetime.now(timezone.utc)}
+        if permissions is not None:
+            updates["permissions"] = permissions
+        if role is not None:
+            updates["role"] = role.value if hasattr(role, "value") else role
+        doc = await self.collection.find_one_and_update(
+            {"workspaceId": ws_oid, "userId": user_oid},
+            {"$set": updates},
+            return_document=ReturnDocument.AFTER,
+        )
+        return WorkspaceMembership.from_mongo(doc) if doc else None
+
     async def reactivate_membership(
         self,
         workspace_id: Any,

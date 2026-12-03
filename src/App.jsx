@@ -6,6 +6,7 @@ import { WorkspaceProvider } from './context/WorkspaceContext'
 import { AppProvider } from './context/AppContext'
 import { AppShell } from './components/layout/AppShell'
 import { ProtectedRoute } from './components/layout/ProtectedRoute'
+import { ModuleAccessGuard } from './components/layout/ModuleAccessGuard'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 
 // Auth Pages
@@ -31,6 +32,7 @@ import CustomerJourneyPage from './pages/CustomerJourneyPage'
 import ReportsPage from './pages/ReportsPage'
 import ActivityHistoryPage from './pages/ActivityHistoryPage'
 import SettingsPage from './pages/SettingsPage'
+import IamAccessPage from './pages/IamAccessPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 export default function App() {
@@ -55,31 +57,32 @@ export default function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route path="/" element={<DashboardPage />} />
-                <Route path="/analytics" element={<AnalyticsPage />} />
+                <Route path="/" element={<ModuleAccessGuard moduleKey="dashboard"><DashboardPage /></ModuleAccessGuard>} />
+                <Route path="/analytics" element={<ModuleAccessGuard moduleKey="analytics"><AnalyticsPage /></ModuleAccessGuard>} />
                 <Route path="/product-analytics" element={<Navigate to="/analytics" replace />} />
-                <Route path="/feedback" element={<FeedbackPage />} />
-                <Route path="/aggregation" element={<AggregationPage />} />
+                <Route path="/feedback" element={<ModuleAccessGuard moduleKey="feedback"><FeedbackPage /></ModuleAccessGuard>} />
+                <Route path="/aggregation" element={<ModuleAccessGuard moduleKey="aggregation"><AggregationPage /></ModuleAccessGuard>} />
                 <Route path="/feature-aggregation" element={<Navigate to="/aggregation" replace />} />
                 <Route path="/insights" element={<Navigate to="/feedback?tab=insights" replace />} />
                 <Route path="/personas" element={<PersonasPage />} />
-                <Route path="/prioritization" element={<PrioritizationPage />} />
+                <Route path="/prioritization" element={<ModuleAccessGuard moduleKey="prioritization"><PrioritizationPage /></ModuleAccessGuard>} />
 
                 {/* PRD Generator (support both /prd-generator and /prds) */}
-                <Route path="/prd-generator" element={<PRDGeneratorPage />} />
+                <Route path="/prd-generator" element={<ModuleAccessGuard moduleKey="prd"><PRDGeneratorPage /></ModuleAccessGuard>} />
                 <Route path="/prds" element={<Navigate to="/prd-generator" replace />} />
 
-                <Route path="/roadmap" element={<RoadmapPage />} />
+                <Route path="/roadmap" element={<ModuleAccessGuard moduleKey="roadmap"><RoadmapPage /></ModuleAccessGuard>} />
                 <Route path="/experiments" element={<ExperimentsPage />} />
                 <Route path="/release-readiness" element={<Navigate to="/roadmap?tab=readiness" replace />} />
-                <Route path="/copilot" element={<CopilotPage />} />
+                <Route path="/copilot" element={<ModuleAccessGuard moduleKey="copilot"><CopilotPage /></ModuleAccessGuard>} />
                 <Route path="/competitors" element={<CompetitorIntelPage />} />
 
                 {/* Customer Journey (support both /journey and /customer-journey) */}
                 <Route path="/journey" element={<CustomerJourneyPage />} />
                 <Route path="/customer-journey" element={<Navigate to="/journey" replace />} />
 
-                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/reports" element={<ModuleAccessGuard moduleKey="reports"><ReportsPage /></ModuleAccessGuard>} />
+                <Route path="/iam-access" element={<ModuleAccessGuard moduleKey="iam"><IamAccessPage /></ModuleAccessGuard>} />
 
                 {/* Activity History & Audit (support both /history and /activity-history) */}
                 <Route path="/history" element={<ActivityHistoryPage />} />

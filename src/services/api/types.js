@@ -36,6 +36,9 @@ export const API_ENDPOINTS = {
     CREATE: '/api/v1/workspaces',
     DETAIL: (id) => `/api/v1/workspaces/${id}`,
     MEMBERS: (id) => `/api/v1/workspaces/${id}/members`,
+    IAM_ME: (id) => `/api/v1/workspaces/${id}/iam/me`,
+    IAM_MEMBERS: (id) => `/api/v1/workspaces/${id}/iam/members`,
+    IAM_MEMBER_PERMISSIONS: (id, userId) => `/api/v1/workspaces/${id}/iam/members/${userId}/permissions`,
   },
 
   // Customer Feedback Ingestion & Retrieval

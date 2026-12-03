@@ -39,7 +39,20 @@ from app.repositories import (
     WorkspaceMembershipRepository,
     WorkspaceRepository,
 )
+from app.core.iam import (
+    ALL_IAM_MODULE_KEYS,
+    IAM_MODULES,
+    default_permissions_for_role,
+    get_effective_permissions,
+    normalize_iam_permissions,
+)
 from app.schemas.workspace import (
+    IamMemberCreate,
+    IamMemberListResponse,
+    IamMemberPermissionsUpdate,
+    IamMemberResponse,
+    IamModuleInfo,
+    MyIamPermissionsResponse,
     WorkspaceCreate,
     WorkspaceMemberAdd,
     WorkspaceMemberResponse,
@@ -673,3 +686,311 @@ async def remove_workspace_member(
         audit_repo,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# =========================================================================
+# Workspace IAM Access Endpoints
+# =========================================================================
+
+
+def _require_iam_access(
+    membership: Optional[WorkspaceMembership],
+    is_owner: bool,
+    is_platform_admin: bool,
+) -> None:
+    if is_owner or is_platform_admin:
+        return
+    effective = get_effective_permissions(membership=membership)
+    if (membership is not None and membership.role == UserRole.ADMIN) or "iam" in effective:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="IAM Access Denied: Workspace admin or IAM permission is required",
+    )
+
+
+@router.get(
+    "/{workspace_id}/iam/me",
+    response_model=MyIamPermissionsResponse,
+    summary="Get current user's effective IAM permissions for a workspace",
+)
+async def get_my_iam_permissions(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
+    membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
+) -> MyIamPermissionsResponse:
+    workspace, membership, is_owner, is_platform_admin = await _load_accessible_workspace(
+        workspace_id,
+        current_user,
+        workspace_repo,
+        membership_repo,
+    )
+    effective = get_effective_permissions(
+        membership=membership,
+        is_owner=is_owner,
+        is_platform_admin=is_platform_admin,
+    )
+    role_label = (
+        "Workspace Owner"
+        if is_owner
+        else (membership.role.value if membership and hasattr(membership.role, "value") else "Workspace Admin")
+    )
+    is_admin = bool(
+        is_owner
+        or is_platform_admin
+        or (membership is not None and membership.role == UserRole.ADMIN)
+        or "iam" in effective
+    )
+    return MyIamPermissionsResponse(
+        workspace_id=str(workspace.id),
+        user_id=str(current_user.id),
+        role=role_label,
+        is_owner=is_owner,
+        is_admin=is_admin,
+        permissions=effective,
+        modules=[IamModuleInfo(**m) for m in IAM_MODULES],
+    )
+
+
+@router.get(
+    "/{workspace_id}/iam/members",
+    response_model=IamMemberListResponse,
+    summary="List all workspace employees and their IAM module permissions",
+)
+async def list_iam_members(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
+    membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+) -> IamMemberListResponse:
+    workspace, membership, is_owner, is_platform_admin = await _load_accessible_workspace(
+        workspace_id,
+        current_user,
+        workspace_repo,
+        membership_repo,
+    )
+    _require_iam_access(membership, is_owner, is_platform_admin)
+
+    memberships = await membership_repo.find_workspace_memberships(workspace.id, skip=0, limit=200)
+    members_out: List[IamMemberResponse] = []
+    seen_user_ids = set()
+
+    # Always include workspace owner first
+    owner_doc = await user_repo.find_by_id(workspace.owner_id)
+    if owner_doc:
+        owner_id_str = str(owner_doc.id)
+        seen_user_ids.add(owner_id_str)
+        members_out.append(
+            IamMemberResponse(
+                user_id=owner_id_str,
+                name=owner_doc.name,
+                email=owner_doc.email,
+                avatar=owner_doc.avatar,
+                role=UserRole.ADMIN,
+                status=MembershipStatus.ACTIVE,
+                permissions=list(ALL_IAM_MODULE_KEYS),
+                is_owner=True,
+                joined_at=workspace.created_at,
+            )
+        )
+
+    for m in memberships:
+        uid_str = str(m.user_id)
+        if uid_str in seen_user_ids:
+            continue
+        seen_user_ids.add(uid_str)
+        user_doc = await user_repo.find_by_id(m.user_id)
+        if not user_doc:
+            continue
+        members_out.append(
+            IamMemberResponse(
+                user_id=uid_str,
+                name=user_doc.name,
+                email=user_doc.email,
+                avatar=user_doc.avatar,
+                role=m.role,
+                status=m.status,
+                permissions=get_effective_permissions(membership=m),
+                is_owner=False,
+                joined_at=m.joined_at,
+            )
+        )
+
+    return IamMemberListResponse(
+        workspace_id=str(workspace.id),
+        workspace_name=workspace.name,
+        modules=[IamModuleInfo(**m) for m in IAM_MODULES],
+        members=members_out,
+    )
+
+
+@router.post(
+    "/{workspace_id}/iam/members",
+    response_model=IamMemberResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add an employee to a workspace with specific IAM module permissions",
+)
+async def add_iam_member(
+    workspace_id: str,
+    payload: IamMemberCreate,
+    current_user: User = Depends(get_current_user),
+    workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
+    membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+) -> IamMemberResponse:
+    workspace, membership, is_owner, is_platform_admin = await _load_accessible_workspace(
+        workspace_id,
+        current_user,
+        workspace_repo,
+        membership_repo,
+    )
+    _require_iam_access(membership, is_owner, is_platform_admin)
+
+    target_user = await user_repo.find_by_email(payload.email)
+    if not target_user or not target_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No active ProductMind AI account found for that email address",
+        )
+
+    if str(target_user.id) == str(workspace.owner_id):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The workspace owner already has full IAM access",
+        )
+
+    perms = normalize_iam_permissions(payload.permissions)
+    if perms is None:
+        perms = default_permissions_for_role(payload.role)
+
+    existing = await membership_repo.find_membership(workspace.id, target_user.id)
+    if existing and existing.status == MembershipStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Employee is already an active member of this workspace",
+        )
+
+    if existing:
+        updated = await membership_repo.reactivate_membership(
+            workspace_id=workspace.id,
+            user_id=target_user.id,
+            role=payload.role,
+            invited_by=current_user.id,
+        )
+        updated = await membership_repo.update_membership_iam(
+            workspace_id=workspace.id,
+            user_id=target_user.id,
+            permissions=perms,
+            role=payload.role,
+        ) or updated
+        saved = updated
+    else:
+        saved = await membership_repo.create(
+            WorkspaceMembership(
+                workspaceId=workspace.id,
+                userId=target_user.id,
+                role=payload.role,
+                status=MembershipStatus.ACTIVE,
+                permissions=perms,
+                invitedBy=current_user.id,
+            )
+        )
+
+    await _record_workspace_audit(
+        audit_repo=audit_repo,
+        workspace=workspace,
+        actor=current_user,
+        action=AuditAction.CREATE,
+        description=f"Granted IAM access in '{workspace.name}' to {target_user.email} ({len(perms)} modules)",
+        new_state={"userId": str(target_user.id), "role": payload.role.value, "permissions": perms},
+    )
+
+    return IamMemberResponse(
+        user_id=str(target_user.id),
+        name=target_user.name,
+        email=target_user.email,
+        avatar=target_user.avatar,
+        role=saved.role,
+        status=saved.status,
+        permissions=get_effective_permissions(membership=saved),
+        is_owner=False,
+        joined_at=saved.joined_at,
+    )
+
+
+@router.patch(
+    "/{workspace_id}/iam/members/{user_id}/permissions",
+    response_model=IamMemberResponse,
+    summary="Update an employee's IAM module permissions in this workspace",
+)
+async def update_iam_member_permissions(
+    workspace_id: str,
+    user_id: str,
+    payload: IamMemberPermissionsUpdate,
+    current_user: User = Depends(get_current_user),
+    workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
+    membership_repo: WorkspaceMembershipRepository = Depends(get_workspace_membership_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+) -> IamMemberResponse:
+    workspace, membership, is_owner, is_platform_admin = await _load_accessible_workspace(
+        workspace_id,
+        current_user,
+        workspace_repo,
+        membership_repo,
+    )
+    _require_iam_access(membership, is_owner, is_platform_admin)
+
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid user ID")
+
+    if str(workspace.owner_id) == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Workspace owner permissions cannot be restricted",
+        )
+
+    target_membership = await membership_repo.find_membership(workspace.id, user_id)
+    if not target_membership or target_membership.status != MembershipStatus.ACTIVE:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Active workspace member not found",
+        )
+
+    normalized = normalize_iam_permissions(payload.permissions) or []
+    prev_perms = get_effective_permissions(membership=target_membership)
+
+    updated = await membership_repo.update_membership_iam(
+        workspace_id=workspace.id,
+        user_id=user_id,
+        permissions=normalized,
+        role=payload.role,
+    )
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership not found")
+
+    target_user = await user_repo.find_by_id(user_id)
+    await _record_workspace_audit(
+        audit_repo=audit_repo,
+        workspace=workspace,
+        actor=current_user,
+        action=AuditAction.UPDATE,
+        description=f"Updated IAM permissions for {target_user.email if target_user else user_id}",
+        previous_state={"permissions": prev_perms, "role": target_membership.role.value},
+        new_state={"permissions": normalized, "role": updated.role.value},
+    )
+
+    return IamMemberResponse(
+        user_id=user_id,
+        name=target_user.name if target_user else "Employee",
+        email=target_user.email if target_user else None,
+        avatar=target_user.avatar if target_user else None,
+        role=updated.role,
+        status=updated.status,
+        permissions=get_effective_permissions(membership=updated),
+        is_owner=False,
+        joined_at=updated.joined_at,
+    )

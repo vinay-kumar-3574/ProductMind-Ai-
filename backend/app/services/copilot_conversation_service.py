@@ -147,6 +147,12 @@ class CopilotConversationService:
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Access denied to this workspace",
                 )
+            from app.core.iam import get_effective_permissions
+            if "copilot" not in get_effective_permissions(membership=membership):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="IAM Access Denied: You do not have permission to access 'copilot' in this workspace.",
+                )
         return workspace
 
     async def create_conversation(

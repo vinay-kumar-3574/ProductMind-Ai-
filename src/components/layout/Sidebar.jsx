@@ -29,19 +29,21 @@ import {
   BarChart3,
   History,
   ArrowUpRight,
+  ShieldCheck,
 } from 'lucide-react'
 import { BrandLogo } from '../common/BrandLogo'
 import './sidebar.css'
 
 const WORKSPACE_NAV_ITEMS = [
-  { name: 'Dashboard', path: '/', icon: LayoutDashboard, end: true },
-  { name: 'Product Analytics', path: '/analytics', icon: ChartNoAxesCombined, badge: 'Data' },
-  { name: 'Feedback Explorer', path: '/feedback', icon: MessageSquare },
-  { name: 'Feature Aggregation', path: '/aggregation', icon: Layers, badge: 'New' },
-  { name: 'Prioritization', path: '/prioritization', icon: SlidersHorizontal },
-  { name: 'PRD Studio', path: '/prd-generator', icon: FileText },
-  { name: 'Roadmap', path: '/roadmap', icon: Map },
-  { name: 'AI Copilot', path: '/copilot', icon: Bot, badge: 'Live', live: true },
+  { name: 'Dashboard', path: '/', icon: LayoutDashboard, end: true, moduleKey: 'dashboard' },
+  { name: 'Product Analytics', path: '/analytics', icon: ChartNoAxesCombined, badge: 'Data', moduleKey: 'analytics' },
+  { name: 'Feedback Explorer', path: '/feedback', icon: MessageSquare, moduleKey: 'feedback' },
+  { name: 'Feature Aggregation', path: '/aggregation', icon: Layers, badge: 'New', moduleKey: 'aggregation' },
+  { name: 'Prioritization', path: '/prioritization', icon: SlidersHorizontal, moduleKey: 'prioritization' },
+  { name: 'PRD Studio', path: '/prd-generator', icon: FileText, moduleKey: 'prd' },
+  { name: 'Roadmap', path: '/roadmap', icon: Map, moduleKey: 'roadmap' },
+  { name: 'AI Copilot', path: '/copilot', icon: Bot, badge: 'Live', live: true, moduleKey: 'copilot' },
+  { name: 'IAM Access', path: '/iam-access', icon: ShieldCheck, moduleKey: 'iam' },
 ]
 
 const MORE_TOOLS_ITEMS = [
@@ -100,6 +102,7 @@ export function Sidebar({ collapsed = false, setCollapsed, onCloseMobile }) {
     currentWorkspace,
     selectWorkspace,
     createWorkspace,
+    hasModuleAccess = () => true,
   } = workspaceCtx
 
   const [isWorkspaceModalOpen, setIsWorkspaceModalOpen] = useState(false)
@@ -232,7 +235,7 @@ export function Sidebar({ collapsed = false, setCollapsed, onCloseMobile }) {
         <nav className="pm-sidebar-nav" aria-label="Workspace sections">
           <div className="pm-nav-group">
             <div className="pm-nav-caption">WORKSPACE</div>
-            {WORKSPACE_NAV_ITEMS.map((item) => {
+            {WORKSPACE_NAV_ITEMS.filter((item) => !item.moduleKey || hasModuleAccess(item.moduleKey)).map((item) => {
               const Icon = item.icon
               return (
                 <NavLink

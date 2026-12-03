@@ -79,6 +79,12 @@ class FeedbackIntelligenceService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have active access to the workspace associated with this feedback item.",
             )
+        from app.core.iam import get_effective_permissions
+        if "feedback" not in get_effective_permissions(membership=membership):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="IAM Access Denied: You do not have permission to access 'feedback' in this workspace.",
+            )
 
     async def analyze_feedback_item(
         self,

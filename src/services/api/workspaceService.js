@@ -98,6 +98,43 @@ export const workspaceService = {
   },
 
   /**
+   * Get current user's effective IAM permissions for a workspace
+   */
+  async getMyIamPermissions(workspaceId) {
+    const url = API_ENDPOINTS.WORKSPACES.IAM_ME(workspaceId)
+    const response = await apiClient.get(url)
+    return response.data
+  },
+
+  /**
+   * List all workspace employees and their IAM module permissions
+   */
+  async listIamMembers(workspaceId) {
+    const url = API_ENDPOINTS.WORKSPACES.IAM_MEMBERS(workspaceId)
+    const response = await apiClient.get(url)
+    return response.data
+  },
+
+  /**
+   * Add an employee to a workspace with specific IAM module permissions
+   */
+  async addIamMember(workspaceId, { email, role, permissions }) {
+    const url = API_ENDPOINTS.WORKSPACES.IAM_MEMBERS(workspaceId)
+    const response = await apiClient.post(url, { email, role, permissions })
+    return response.data
+  },
+
+  /**
+   * Update an employee's IAM module permissions (and optionally role)
+   */
+  async updateIamMemberPermissions(workspaceId, userId, { permissions, role }) {
+    const url = API_ENDPOINTS.WORKSPACES.IAM_MEMBER_PERMISSIONS(workspaceId, userId)
+    const payload = role ? { permissions, role } : { permissions }
+    const response = await apiClient.patch(url, payload)
+    return response.data
+  },
+
+  /**
    * Leave the workspace (current user)
    */
   async leaveWorkspace(workspaceId) {

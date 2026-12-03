@@ -112,6 +112,12 @@ class PrioritizationService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have active access to this workspace",
             )
+        from app.core.iam import get_effective_permissions
+        if "prioritization" not in get_effective_permissions(membership=membership):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="IAM Access Denied: You do not have permission to access 'prioritization' in this workspace.",
+            )
 
     def _scenario_to_result(self, scenario: PrioritizationScenario) -> PrioritizationResult:
         """Converts a persisted PrioritizationScenario model into a PrioritizationResult contract."""

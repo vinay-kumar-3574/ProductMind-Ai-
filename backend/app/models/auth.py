@@ -4,7 +4,7 @@ Matches Mongoose schemas for User, Workspace, WorkspaceMembership, and AuthSessi
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, Field, EmailStr, field_validator, ConfigDict
 from bson import ObjectId
 
@@ -59,6 +59,7 @@ class WorkspaceMembership(BaseMongoModel):
     user_id: PyObjectId = Field(..., alias="userId")
     role: UserRole = Field(default=UserRole.PRODUCT_MANAGER)
     status: MembershipStatus = Field(default=MembershipStatus.ACTIVE)
+    permissions: Optional[List[str]] = Field(default=None, alias="permissions")
     invited_by: Optional[PyObjectId] = Field(default=None, alias="invitedBy")
     joined_at: Optional[datetime] = Field(default_factory=utc_now, alias="joinedAt")
 

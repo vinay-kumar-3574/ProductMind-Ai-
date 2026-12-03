@@ -20,7 +20,7 @@ from app.api.dependencies import (
     get_workspace_membership_repository,
     get_workspace_repository,
 )
-from app.api.workspace_access import load_accessible_workspace
+from app.api.workspace_access import require_workspace_module_access
 from app.core.enums import (
     AuditAction,
     AuditEntityType,
@@ -65,7 +65,8 @@ async def _load_workspace(
     workspace_repo: WorkspaceRepository,
     membership_repo: WorkspaceMembershipRepository,
 ) -> Workspace:
-    workspace, _, _, _ = await load_accessible_workspace(
+    workspace, _, _, _ = await require_workspace_module_access(
+        "feedback",
         workspace_id,
         user,
         workspace_repo,

@@ -1,0 +1,122 @@
+/* ==========================================================================
+   ProductMind AI — Workspace IAM Access Control
+   Dark-First OKLCH Spatial Glass Matrix
+   ========================================================================== */
+
+.iam-root {
+  --iam-background: #f8fafc;
+  --iam-foreground: oklch(0.18 0.02 265);
+  --iam-card: rgba(255, 255, 255, 0.92);
+  --iam-secondary: rgba(15, 23, 42, 0.05);
+  --iam-muted-foreground: oklch(0.47 0.025 263);
+  --iam-border: rgba(15, 23, 42, 0.1);
+  --iam-primary: oklch(0.56 0.24 292);
+  --iam-electric: oklch(0.58 0.14 236);
+  --iam-positive: oklch(0.54 0.18 152);
+  --iam-caution: oklch(0.66 0.16 78);
+  --iam-destructive: oklch(0.58 0.21 15);
+
+  position: relative;
+  min-height: 100%;
+  color: var(--iam-foreground);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+}
+
+.dark .iam-root {
+  --iam-background: oklch(0.115 0.02 275);
+  --iam-foreground: oklch(0.97 0.006 260);
+  --iam-card: oklch(0.158 0.024 272 / 0.72);
+  --iam-secondary: oklch(0.205 0.025 265);
+  --iam-muted-foreground: oklch(0.64 0.025 263);
+  --iam-border: oklch(0.8 0.02 270 / 0.1);
+  --iam-primary: oklch(0.63 0.24 292);
+  --iam-electric: oklch(0.73 0.14 236);
+  --iam-positive: oklch(0.72 0.18 152);
+  --iam-caution: oklch(0.79 0.15 78);
+  --iam-destructive: oklch(0.66 0.21 15);
+}
+
+.iam-panel {
+  background: var(--iam-card);
+  border: 1px solid var(--iam-border);
+  border-radius: 7px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.iam-btn-primary {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--iam-primary),
+    color-mix(in oklch, var(--iam-primary) 72%, var(--iam-electric))
+  );
+  border: 1px solid color-mix(in oklch, var(--iam-primary) 80%, #ffffff);
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+
+.iam-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.iam-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.iam-btn-outline {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--iam-foreground);
+  background: transparent;
+  border: 1px solid var(--iam-border);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.iam-btn-outline:hover:not(:disabled) {
+  background: var(--iam-secondary);
+}
+
+.iam-perm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--iam-border);
+  background: transparent;
+  color: var(--iam-muted-foreground);
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.iam-perm-pill.is-granted {
+  color: var(--iam-positive);
+  background: color-mix(in oklch, var(--iam-positive) 12%, transparent);
+  border-color: color-mix(in oklch, var(--iam-positive) 35%, transparent);
+}
+
+.iam-perm-pill:disabled {
+  opacity: 0.7;
+  cursor: default;
+}

@@ -3,7 +3,7 @@ ProductMind AI — Workspace Schemas (Pydantic DTOs)
 """
 
 import re
-from typing import Optional
+from typing import List, Optional
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from app.core.enums import WorkspacePlan, UserRole, MembershipStatus
@@ -96,3 +96,70 @@ class WorkspaceMemberResponse(BaseModel):
     role: UserRole
     status: MembershipStatus
     joined_at: Optional[datetime] = Field(default=None, alias="joinedAt")
+
+
+class IamModuleInfo(BaseModel):
+    key: str
+    label: str
+    path: str
+    description: str
+
+
+class MyIamPermissionsResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    workspace_id: str = Field(alias="workspaceId")
+    user_id: str = Field(alias="userId")
+    role: str
+    is_owner: bool = Field(alias="isOwner")
+    is_admin: bool = Field(alias="isAdmin")
+    permissions: List[str]
+    modules: List[IamModuleInfo]
+
+
+class IamMemberResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    user_id: str = Field(alias="userId")
+    name: str
+    email: Optional[str] = None
+    avatar: Optional[str] = None
+    role: UserRole
+    status: MembershipStatus
+    permissions: List[str]
+    is_owner: bool = Field(default=False, alias="isOwner")
+    joined_at: Optional[datetime] = Field(default=None, alias="joinedAt")
+
+
+class IamMemberListResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    workspace_id: str = Field(alias="workspaceId")
+    workspace_name: str = Field(alias="workspaceName")
+    modules: List[IamModuleInfo]
+    members: List[IamMemberResponse]
+
+
+class IamMemberCreate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    email: str = Field(..., min_length=3, max_length=254)
+    role: UserRole = UserRole.PRODUCT_MANAGER
+    permissions: Optional[List[str]] = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("Email must be a string")
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
+            raise ValueError("A valid email address is required")
+        return normalized
+
+
+class IamMemberPermissionsUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    permissions: List[str]
+    role: Optional[UserRole] = None

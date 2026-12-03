@@ -12,6 +12,19 @@ const DEFAULT_DEMO_WORKSPACE = {
   plan: 'enterprise',
 }
 
+const ALL_IAM_MODULE_KEYS = [
+  'dashboard',
+  'analytics',
+  'feedback',
+  'aggregation',
+  'prioritization',
+  'prd',
+  'roadmap',
+  'copilot',
+  'reports',
+  'iam',
+]
+
 export function WorkspaceProvider({ children }) {
   const auth = useAuth()
   const isAuthenticated = auth?.isAuthenticated ?? false
@@ -21,6 +34,32 @@ export function WorkspaceProvider({ children }) {
   const [currentWorkspace, setCurrentWorkspace] = useState(null)
   const [isLoadingWorkspaces, setIsLoadingWorkspaces] = useState(false)
   const [workspaceError, setWorkspaceError] = useState(null)
+  const [currentPermissions, setCurrentPermissions] = useState(ALL_IAM_MODULE_KEYS)
+  const [isWorkspaceAdmin, setIsWorkspaceAdmin] = useState(true)
+  const [isLoadingPermissions, setIsLoadingPermissions] = useState(false)
+
+  const fetchIamPermissions = useCallback(async (wsId) => {
+    const token = getAuthToken()
+    if (!wsId || !isBackendConfigured() || !token || token.startsWith('mock_') || wsId === DEFAULT_DEMO_WORKSPACE.id) {
+      setCurrentPermissions(ALL_IAM_MODULE_KEYS)
+      setIsWorkspaceAdmin(true)
+      return
+    }
+
+    setIsLoadingPermissions(true)
+    try {
+      const data = await workspaceService.getMyIamPermissions(wsId)
+      const perms = Array.isArray(data?.permissions) ? data.permissions : ALL_IAM_MODULE_KEYS
+      setCurrentPermissions(perms)
+      setIsWorkspaceAdmin(Boolean(data?.isAdmin ?? data?.isOwner ?? perms.includes('iam')))
+    } catch (err) {
+      console.warn('Could not load IAM permissions for workspace:', err)
+      setCurrentPermissions(ALL_IAM_MODULE_KEYS)
+      setIsWorkspaceAdmin(false)
+    } finally {
+      setIsLoadingPermissions(false)
+    }
+  }, [])
 
   const fetchWorkspaces = useCallback(async () => {
     if (!isAuthReady) {
@@ -82,6 +121,23 @@ export function WorkspaceProvider({ children }) {
     fetchWorkspaces()
   }, [fetchWorkspaces])
 
+  useEffect(() => {
+    if (currentWorkspace?.id && isAuthenticated) {
+      fetchIamPermissions(currentWorkspace.id)
+    } else {
+      setCurrentPermissions(ALL_IAM_MODULE_KEYS)
+      setIsWorkspaceAdmin(true)
+    }
+  }, [currentWorkspace?.id, isAuthenticated, fetchIamPermissions])
+
+  const hasModuleAccess = useCallback(
+    (moduleKey) => {
+      if (!moduleKey) return true
+      return currentPermissions.includes(moduleKey)
+    },
+    [currentPermissions]
+  )
+
   const selectWorkspace = useCallback((workspaceId) => {
     const found = workspaces.find((w) => w.id === workspaceId || w.slug === workspaceId)
     if (found) {
@@ -118,6 +174,11 @@ export function WorkspaceProvider({ children }) {
         currentWorkspaceId: currentWorkspace?.id || null,
         isLoadingWorkspaces,
         workspaceError,
+        currentPermissions,
+        isWorkspaceAdmin,
+        isLoadingPermissions,
+        hasModuleAccess,
+        refreshIamPermissions: () => fetchIamPermissions(currentWorkspace?.id),
         selectWorkspace,
         createWorkspace,
         refreshWorkspaces: fetchWorkspaces,
@@ -137,6 +198,11 @@ export function useWorkspace() {
       currentWorkspaceId: DEFAULT_DEMO_WORKSPACE.id,
       isLoadingWorkspaces: false,
       workspaceError: null,
+      currentPermissions: ALL_IAM_MODULE_KEYS,
+      isWorkspaceAdmin: true,
+      isLoadingPermissions: false,
+      hasModuleAccess: () => true,
+      refreshIamPermissions: () => {},
       selectWorkspace: () => {},
       createWorkspace: async () => ({ success: true }),
       refreshWorkspaces: () => {},
