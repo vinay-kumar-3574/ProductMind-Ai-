@@ -1,239 +1,158 @@
 # ProductMind AI — AI Product Manager Copilot
-### *Enterprise Product Intelligence & Strategic Prioritization Workspace*
 
-[![React 19](https://img.shields.io/badge/Frontend-React_19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
-[![Python 3.10+](https://img.shields.io/badge/Backend_Driver-Python_3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Pydantic v2](https://img.shields.io/badge/Data_Validation-Pydantic_v2-E92063?logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
-[![MongoDB](https://img.shields.io/badge/Database-MongoDB_8.0-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-[![Pytest](https://img.shields.io/badge/DB_Tests-20_Passed-green.svg)](https://docs.pytest.org/)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+### *End-to-End Evidence-Driven Product Intelligence, Prioritization & PRD Execution Platform*
 
-> **ProductMind AI** is an enterprise-grade AI Product Manager Copilot that bridges the gap between raw customer feedback and strategic execution. It combines **multi-tenant workspace data models**, **4-factor deterministic priority scoring**, **13-section PRD generation**, **interactive What-If roadmapping**, and **strict Go/No-Go release governance**.
+[![React 19](https://img.shields.io/badge/Frontend-React_19_+_Vite-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI_(Python_3.11+)-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![MongoDB Atlas](https://img.shields.io/badge/Database-MongoDB_Atlas-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![AI Routing](https://img.shields.io/badge/AI-Google_Gemini_+_Groq_(SSE_Streaming)-8B5CF6)](https://aistudio.google.com/)
+[![Live Demo](https://img.shields.io/badge/Live-Vercel_+_AWS_EC2-000000?logo=vercel&logoColor=white)](https://product-mind-ai-kappa.vercel.app/)
+
+> **ProductMind AI** transforms raw customer feedback and product usage telemetry into clustered feature opportunities, algorithmic 6-factor priority rankings, validated 13-section PRDs, interactive roadmaps, and grounded conversational intelligence — all governed by multi-tenant workspaces and module-level IAM access control.
 
 ---
 
-## 🤖 Multi-Agent AI Workflow Architecture
+## 🌐 Live Production Architecture
 
-ProductMind AI orchestrates a specialized multi-agent swarm that transforms unstructured customer feedback into actionable, mathematically prioritized product artifacts:
+- **Frontend (SPA):** Hosted on **Vercel** (`https://product-mind-ai-kappa.vercel.app`)
+- **Backend + AI Orchestration:** Hosted on **AWS EC2 (Amazon Linux)** behind **Nginx** (HTTPS via Let's Encrypt, `proxy_buffering off` for SSE streaming) and `systemd`
+- **Database:** **MongoDB Atlas** (multi-tenant workspace-isolated collections)
 
 ```mermaid
 flowchart LR
-    A["Raw Customer Feedback<br/>(CSV / Portal / Slack)"] --> B1["Agent 1: PRD<br/>Studio Agent"]
-    B1 --> C1["13-Section PRD<br/>Specification"]
-
-    A --> B2["Agent 2: User Story<br/>& BDD Agent"]
-    B2 --> C2["Gherkin BDD<br/>Acceptance Criteria"]
-
-    A --> B3["Agent 3: RICE<br/>Prioritization Agent"]
-    B3 --> C3["Mathematical RICE Scores<br/>(R × I × C) / E"]
-
-    A --> B4["Agent 4: Product<br/>Copilot Assistant"]
-    B4 --> C4["Grounded Chat Answers with<br/>[FB-ID] Citations"]
+    U["Product Team / Employees<br/>(React 19 + Vite on Vercel)"] -->|HTTPS + JWT + SSE| N["Nginx Reverse Proxy<br/>(AWS EC2 · SSL)"]
+    N --> F["FastAPI Backend<br/>(Uvicorn + systemd)"]
+    F -->|MongoDB Motor| DB[("MongoDB Atlas")]
+    F -->|"PRD Studio & Feature Aggregation"| G["Google Gemini<br/>(gemini-3.5-flash-lite)"]
+    F -->|"AI Copilot, Feedback & Prioritization"| Q["Groq Cloud<br/>(qwen/qwen3.8-27b)"]
+    G <-->|"Auto 429 / 503 Failover"| Q
 ```
-
-### 🧠 Agent Swarm Breakdown & Presentation Guide
-
-| Agent & Role | Input Data | Core AI Intelligence & Formula | Output Artifact | Mentor Presentation Talking Point |
-|:---|:---|:---|:---|:---|
-| **Agent 1: PRD Studio Agent** | Raw customer feedback clusters & feature requests | Multi-stage Groq LLM synthesis with domain detection (`ui_accessibility`, `api_integration`, `auth_security`) | **13-Section Enterprise PRD** | *"Instead of hallucinating boilerplate, Agent 1 detects feature domain and builds complete 13-section specs with zero-fabrication metrics (`baseline: null`)."* |
-| **Agent 2: User Story & BDD Agent** | Customer pain points & feature specs | Natural language benefit normalization (`format_clean_user_benefit`) + Gherkin BDD syntax | **Given-When-Then User Stories** | *"Agent 2 converts unstructured complaints into testable developer stories with strict Given-When-Then acceptance criteria ready for Jira and CI/CD."* |
-| **Agent 3: RICE Prioritization Agent** | Feature metrics, user votes, business value | Deterministic formula: $\text{RICE} = \frac{\text{Reach} \times \text{Impact} \times \text{Confidence}}{\text{Effort}}$ + 6-Factor scoring | **Mathematical Priority Scores** | *"Prioritization is completely algorithmic to eliminate PM cognitive bias and HIPPO (Highest Paid Person's Opinion) decisions."* |
-| **Agent 4: Product Copilot Assistant** | Workspace feedback vectors & knowledge base | RAG (Retrieval-Augmented Generation) with strict source attribution | **Grounded Answers with `[FB-ID]` Citations** | *"Every insight generated by Copilot cites the exact customer feedback ID (`[FB-ID]`), enabling 1-click auditability and zero hallucination."* |
 
 ---
 
-## 🏗️ Architecture & Implementation Status
+## ✨ Core Modules & Capabilities
 
-ProductMind AI follows a four-phase enterprise architecture:
-
-```mermaid
-flowchart LR
-    A[Phase 1: Database Layer<br/><b>COMPLETED & VERIFIED</b>] --> B[Phase 2: FastAPI REST API<br/><b>COMPLETED & VERIFIED</b>]
-    B --> C[Phase 3: Multi-Agent AI Intelligence<br/><b>COMPLETED & VERIFIED</b>]
-    C --> D[Phase 4: Full React 19 + Live Atlas Integration<br/><b>COMPLETED & VERIFIED</b>]
-```
-
-### Phase Status Overview
-
-| Phase | Component | Technology | Status | Key Deliverables |
-|:---:|:---|:---|:---:|:---|
-| **Phase 1** | **Database & Data Layer** | Python 3.10+, PyMongo, Motor, Pydantic v2, MongoDB | ✅ **Completed** | • 23 Collections with full Pydantic v2 schemas<br/>• 12 Domain Repositories with tenant isolation<br/>• 20/20 Pytest verification suite (100% pass)<br/>• Python index synchronizer & idempotent seeder<br/>• 104 MongoDB documents verified intact |
-| **Phase 2** | **Main Backend API** | Python, FastAPI, Pydantic DTOs, JWT | ✅ **Completed** | • REST endpoints matching React `apiClient.js`<br/>• JWT authentication & workspace middleware<br/>• OpenAPI / Swagger documentation & RBAC checks |
-| **Phase 3** | **Multi-Agent Intelligence** | Groq LLM, LangChain, Motor | ✅ **Completed** | • Real-time Copilot chat & `[FB-ID]` evidence citation<br/>• Multi-stage 13-section PRD & BDD generation<br/>• Deterministic RICE & multi-factor prioritization engine |
-| **Phase 4** | **Frontend Integration**| React 19, Vite, Tailwind CSS, Recharts | ✅ **Completed** | • End-to-end connected React frontend with FastAPI backend<br/>• Live MongoDB Atlas state synchronization<br/>• Resilient polling recovery & optimistic concurrency |
+| Module | Route | What It Does |
+| :--- | :--- | :--- |
+| **1. Auth & Workspaces** | `/signin`, `/signup` | JWT access + refresh token rotation, multi-tenant workspaces, and workspace switching/creation/deletion. |
+| **2. Workspace IAM Access** | `/iam-access` | Per-workspace employee management with module-level permission toggles (`dashboard`, `analytics`, `feedback`, `aggregation`, `prioritization`, `prd`, `roadmap`, `copilot`, `reports`, `iam`) enforced on both React routes and FastAPI endpoints (`403 Forbidden`). |
+| **3. Dashboard** | `/` | Workspace KPI overview, recent signals, and quick navigation across the product lifecycle. |
+| **4. Product Analytics** | `/analytics` | CSV/JSON telemetry ingestion with interactive column mapping, daily rollups, feature usage metrics, and multi-step funnel evaluation. |
+| **5. Feedback Explorer & AI Insights** | `/feedback`, `/insights` | Manual and batch CSV/JSON feedback ingestion with background AI classification (sentiment, urgency, category, pain points, and extracted themes). |
+| **6. Feature Request Aggregation** | `/aggregation` | Semantic AI clustering of feature requests into consolidated feature groups with unique customer counts, top pain-point quotes, duplicate detection, and cluster merging. |
+| **7. Feature Prioritization Matrix** | `/prioritization` | Evidence-based **6-Factor Composite Scoring Engine** with Table, Card, and Kanban views, backend search, factor breakdowns, team notes, and 1-click PRD promotion. |
+| **8. PRD Studio** | `/prd-generator` | Dual-pane **13-section PRD authoring engine** with parallel SSE stage streaming, Given-When-Then User Story Studio, 6-category Quality Audit, single-section AI regeneration, `.md` / Print-PDF export, and Draft → Review → Approved/Locked lifecycle. |
+| **9. Roadmap & Release Readiness** | `/roadmap`, `/release-readiness` | Delivery timeline planning, PRD promotion to roadmap, and Go/No-Go release readiness tracking. |
+| **10. AI Copilot** | `/copilot` | Token-streaming (`SSE`) conversational PM assistant with persistent session history, grounded in live workspace feedback, clusters, scores, and PRDs. |
+| **11. Extended Suite** | `/personas`, `/experiments`, `/competitors`, `/journey`, `/reports`, `/history` | Customer Personas, Experiment Lab, Competitor Intelligence, Customer Journey Mapping, Saved Reports, and Workspace Audit History. |
 
 ---
 
-## 📁 Project Directory Structure
+## 🧠 Multi-Model AI Routing & Streaming Engine
+
+ProductMind AI routes each AI workload to the best-fit free-tier provider with **automatic cross-provider failover** (`429` rate limit, `503` high demand, or timeout):
+
+| Agent / Feature | Primary Provider & Model | Optimization |
+| :--- | :--- | :--- |
+| **PRD Studio (`product_planning`)** | Google Gemini (`gemini-3.5-flash-lite`) | 4 independent PRD stages run concurrently via `asyncio.gather` and stream progressively over `POST /api/v1/ai/planning/generate/stream`. |
+| **Feature Aggregation (`feature_intelligence`)** | Google Gemini (`gemini-3.5-flash-lite`) | Single-pass clustering (`BATCH_CHUNK_SIZE=30`) so duplicate customer requests across a workspace merge accurately. |
+| **AI Copilot (`copilot`)** | Groq (`qwen/qwen3.8-27b`) | Token-by-token SSE streaming (`POST /api/v1/copilot/chat/stream`) with `reasoning_effort="none"` and intent-first DB skipping for fast TTFT. |
+| **Feedback Intelligence (`feedback_intelligence`)** | Groq (`qwen/qwen3.8-27b`) | Background worker queue classifying incoming feedback records automatically. |
+| **Prioritization (`prioritization`)** | Groq (`qwen/qwen3.8-27b`) | Deterministic 6-factor math combined with AI rationale, benefits, and delay risks. |
+
+---
+
+## ⚖️ 6-Factor Prioritization Formula
+
+The Feature Prioritization Matrix ranks features on a `0–100` composite scale:
+
+$$\text{Composite Score} = 0.25\,\text{Demand} + 0.20\,\text{Urgency} + 0.20\,\text{Business Impact} + 0.15\,\text{Strategic Alignment} + 0.10\,\text{Sentiment} + 0.10\,\text{Usage Impact}$$
+
+---
+
+## 📁 Project Structure
 
 ```text
 ProductMind-Ai-/
-│
-├── backend/                                # 🐍 PYTHON BACKEND & DATABASE LAYER
+├── backend/
 │   ├── app/
-│   │   ├── core/                           # Domain Enums, Priority Algorithms & Config
-│   │   │   ├── config.py                   # Environment settings & connection pool parameters
-│   │   │   └── enums.py                    # Domain Enums & 4-Factor Weighted Priority Formula
-│   │   ├── database/                       # MongoDB Connection & Driver Infrastructure
-│   │   │   ├── collections.py              # Central registry of all 23 collection names
-│   │   │   ├── connection.py               # Motor (async) & PyMongo (sync) Connection Manager
-│   │   │   └── objectid.py                 # PyObjectId Pydantic v2 validator & BSON serializer
-│   │   ├── models/                         # Pydantic v2 Domain Models (Matching MongoDB BSON)
-│   │   │   ├── base.py                     # BaseMongoModel with timestamps, _id & to_mongo/from_mongo
-│   │   │   ├── analytics.py                # AnalyticsBatch, AnalyticsEvent, AnalyticsDailyRollup
-│   │   │   ├── audit.py                    # AuditLog (reversible actions & TTL retention)
-│   │   │   ├── auth.py                     # User, Workspace, WorkspaceMembership, AuthSession
-│   │   │   ├── copilot.py                  # CopilotConversation, CopilotMessage, Evidence citations
-│   │   │   ├── feedback.py                 # FeedbackBatch, FeedbackItem (with 'processed' status)
-│   │   │   ├── intelligence.py             # FeatureGroup, CustomerPersona, CompetitorIntel
-│   │   │   ├── planning.py                 # Feature, PRD, RoadmapItem, Release, Experiment, Journey
-│   │   │   └── reporting.py                # SavedReport
-│   │   ├── schemas/                        # Pydantic Request/Response DTOs (FastAPI Ready)
-│   │   │   ├── analytics.py
-│   │   │   ├── audit_log.py
-│   │   │   ├── copilot.py
-│   │   │   ├── feature.py
-│   │   │   ├── feedback.py
-│   │   │   ├── prd.py
-│   │   │   ├── roadmap.py
-│   │   │   ├── user.py
-│   │   │   └── workspace.py
-│   │   └── repositories/                   # Data Access Layer (Tenant-Isolated Operations)
-│   │       ├── base.py                     # BaseRepository[T] with workspace filtering & CRUD
-│   │       ├── analytics_repository.py     # AnalyticsDailyRollup & Event repositories
-│   │       ├── audit_log_repository.py     # Workspace audit history & event logging
-│   │       ├── copilot_repository.py       # Conversation sessions & chronological message retrieval
-│   │       ├── feature_repository.py       # Priority-ranked backlog & release targeting
-│   │       ├── feedback_repository.py      # Category/sentiment filtering & full-text search
-│   │       ├── intelligence_repository.py  # FeatureGroup clusters, Personas & Competitors
-│   │       ├── prd_repository.py           # 13-section PRD specification queries
-│   │       ├── release_repository.py       # Release versioning & readiness governance gates
-│   │       ├── reporting_repository.py     # Saved dashboards & executive KPIs
-│   │       ├── roadmap_repository.py       # Milestone timelines & dependency tracking
-│   │       ├── user_repository.py          # User lookups & session tracking
-│   │       └── workspace_repository.py     # Tenant workspaces & membership checks
-│   ├── data/
-│   │   └── seed_data.json                  # Canonical demonstration data payload
-│   ├── scripts/
-│   │   ├── init_db.py                      # MongoDB index verification & synchronization
-│   │   └── seed_db.py                      # Idempotent Python database seeder & ingestion
-│   ├── .env.example                        # Template environment variables
-│   └── requirements.txt                    # Python dependencies (motor, pymongo, pydantic, bcrypt)
+│   │   ├── ai/
+│   │   │   ├── agents/                 # feature_intelligence, feedback_intelligence, prioritization, product_planning
+│   │   │   ├── orchestrator/           # End-to-end AI pipeline orchestrator
+│   │   │   ├── providers/              # base.py, gemini.py, groq.py (text, structured, astream_text)
+│   │   │   ├── config.py               # Per-agent provider/model routing (for_agent / for_provider)
+│   │   │   └── llm_service.py          # Unified LLMService with 429/503/timeout failover & stream_chat
+│   │   ├── api/
+│   │   │   ├── v1/endpoints/           # auth, workspaces (+ IAM), feedback, analytics, feature_ai,
+│   │   │   │                           # prioritization_ai, planning_ai, copilot, roadmap, reports, search
+│   │   │   ├── dependencies.py         # FastAPI DI & agent-scoped LLMService wiring
+│   │   │   └── workspace_access.py     # Multi-tenant membership + IAM module enforcement
+│   │   ├── core/                       # config.py, enums.py, iam.py, security.py
+│   │   ├── database/                   # MongoDB Motor connection & collection registry
+│   │   ├── models/                     # Pydantic v2 domain models
+│   │   ├── repositories/               # Tenant-isolated MongoDB repositories
+│   │   ├── schemas/                    # Request/Response DTOs
+│   │   └── services/                   # Copilot, Roadmap, and background AI workers
+│   ├── data/seed_data.json             # Sample seed dataset
+│   ├── scripts/                        # init_db.py & seed_db.py
+│   └── requirements.txt
 │
-├── tests/                                  # 🧪 PYTHON TEST SUITE (DATABASE VERIFICATION)
-│   └── database/
-│       ├── conftest.py                     # Async (Motor) & sync (PyMongo) test fixtures
-│       ├── test_connection.py              # Driver connectivity & collection presence checks
-│       ├── test_data_compatibility.py      # Verification of all 104 existing MongoDB records
-│       ├── test_models.py                  # Pydantic v2 serialization, PyObjectId & scoring tests
-│       └── test_repositories.py            # Isolated CRUD, tenant isolation & text search tests
+├── src/
+│   ├── components/                     # AppShell, Sidebar, TopNavbar, ModuleAccessGuard, common UI
+│   ├── context/                        # AuthContext, WorkspaceContext (with IAM permissions), ThemeContext, AppContext
+│   ├── pages/                          # Dashboard, Analytics, Feedback, Aggregation, Prioritization,
+│   │                                   # PRDGeneratorPage, Roadmap, Copilot, IamAccessPage, etc.
+│   ├── services/api/                   # apiClient, sseClient, authService, workspaceService, prdService, copilotService, etc.
+│   └── tests/                          # Vitest + React Testing Library test suites
 │
-├── src/                                    # ⚛️ REACT 19 FRONTEND
-│   ├── components/                         # UI Components & Modules
-│   ├── services/                           # Frontend Services (apiClient.js, storage, simulation)
-│   ├── data/
-│   │   └── seedData.js                     # Standalone client-side demo dataset
-│   └── tests/                              # Frontend Vitest test suite
-│
-├── package.json                            # Root npm scripts & React dependencies
-└── README.md                               # Project documentation & architecture guide
+├── .vercelignore                       # Excludes local .env and backend/ from Vercel uploads
+├── package.json
+└── README.md
 ```
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Local Development Setup
 
-### 1. Prerequisites
-- **Node.js**: v18.x or later
-- **Python**: v3.10 or later (tested on Python 3.13)
-- **MongoDB**: v6.0+ (Local standalone or MongoDB Atlas cluster)
+### Prerequisites
+- **Node.js** `18+`
+- **Python** `3.11+`
+- **MongoDB Atlas** URI + **Groq API Key** + **Google Gemini API Key**
+
+### 1. Backend (FastAPI)
+```bash
+cd backend
+python -m venv venv
+# Windows: venv\Scripts\activate  |  macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# Fill in MONGODB_URI, GROQ_API_KEY, GOOGLE_API_KEY in backend/.env
+
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+API docs available at `http://127.0.0.1:8000/docs`.
+
+### 2. Frontend (React + Vite)
+```bash
+# From project root
+npm install
+# Create .env with: VITE_API_BASE_URL=http://127.0.0.1:8000
+npm run dev
+```
+App runs at `http://localhost:5173`.
 
 ---
 
-### 2. Frontend Development Setup (React)
+## 🧪 Scripts & Verification
 
 ```bash
-# 1. Install frontend dependencies
-npm install
-
-# 2. Run local development server
-npm run dev
-# Accessible at http://localhost:5173
-
-# 3. Run frontend unit tests
+# Frontend lint, unit tests, and production build
+npm run lint
 npm test
-
-# 4. Build for production
 npm run build
 ```
 
 ---
 
-### 3. Python Database Layer Setup & Verification
-
-```bash
-# 1. Install Python dependencies
-pip install -r backend/requirements.txt
-
-# 2. Configure environment
-cp backend/.env.example backend/.env
-# Edit backend/.env if using a remote MongoDB Atlas URI
-
-# 3. Verify database index synchronization (Check mode)
-python backend/scripts/init_db.py --check
-
-# 4. Run automated Python database tests
-python -m pytest tests/database -v
-```
-
-All 20 database tests execute and verify:
-- Connection pooling for both Motor (async) and PyMongo (sync).
-- All 23 collections exist and are accessible.
-- Existing documents validate cleanly through Pydantic v2 models.
-- Mathematical priority scoring formula matches exact weights.
-- Tenant isolation across workspaces in all repository queries.
-
----
-
-### 4. Database Seeding & Reset (Python)
-
-To seed a clean MongoDB database or refresh demo intelligence:
-
-```bash
-# Seed demo data into target database (safe mode: will not overwrite without --force)
-python backend/scripts/seed_db.py
-
-# Force idempotent update of existing records
-python backend/scripts/seed_db.py --force
-
-# Reset and seed an isolated test database
-python backend/scripts/seed_db.py --db-name productmind_ai_test --reset
-```
-
----
-
-## ⚖️ Prioritization Mathematical Formula
-
-Initiatives are ranked on a continuous **1.0 to 10.0 scale** governed by the exact 4-factor formula:
-
-$$\text{Priority Score} = (0.35 \times \text{Customer Impact}) + (0.30 \times \text{Urgency}) + (0.20 \times \text{Demand}) + (0.15 \times \text{Business Value})$$
-
-* **Priority Tiers**:
-  - **Critical Priority**: $8.50 \le \text{Score} \le 10.00$
-  - **High Priority**: $7.00 \le \text{Score} < 8.50$
-  - **Medium Priority**: $5.00 \le \text{Score} < 7.00$
-  - **Low Priority**: $\text{Score} < 5.00$
-
----
-
-## 🔑 Demo Access
-
-| Profile | Email | Password | Role |
-|---|---|---|---|
-| **Lead Product Architect** | `alex.rivera@productmind.ai` | `demo123` | Backlog triage, PRD generation & scoring |
-| **Workspace Tenant** | `apex-saas-product-operations` | — | Enterprise Tier Demo Workspace |
-
----
-
 ## 📄 License
-MIT License. Created for ProductMind AI.
+MIT License. Built for **ProductMind AI**.
