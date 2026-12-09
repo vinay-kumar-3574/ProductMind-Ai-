@@ -5,8 +5,9 @@ persistence in MongoDB Atlas around Phase 4.3 CopilotAIService.
 """
 
 from datetime import datetime, timezone
+import json
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from bson import ObjectId
 from fastapi import HTTPException, status
 
@@ -516,3 +517,186 @@ class CopilotConversationService:
             assistantMessage=_to_message_response(assistant_msg),
             retried=retried,
         )
+
+    @staticmethod
+    def _format_sse(event_name: str, data: Any) -> str:
+        payload = data if isinstance(data, str) else json.dumps(data, default=str)
+        return f"event: {event_name}\ndata: {payload}\n\n"
+
+    async def send_message_stream(
+        self,
+        workspace_id: str,
+        user: User,
+        content: str,
+        conversation_id: Optional[str] = None,
+        request_id: Optional[str] = None,
+    ) -> AsyncIterator[str]:
+        """
+        Streams an assistant reply via SSE (meta -> token* -> done | error) while persisting
+        both user and assistant turns in MongoDB Atlas.
+        """
+        clean_content = (content or "").strip()
+        if not clean_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Message content cannot be empty.",
+            )
+
+        workspace = await self._authorize_workspace(workspace_id, user)
+        ws_oid = workspace.id
+
+        if conversation_id:
+            if not ObjectId.is_valid(conversation_id):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid conversation ID format",
+                )
+            conv = await self.conversation_repo.find_by_id_and_owner(
+                conversation_id=conversation_id,
+                workspace_id=ws_oid,
+                user_id=user.id,
+            )
+            if not conv or not conv.id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Conversation not found",
+                )
+        else:
+            conv = await self.conversation_repo.create_conversation(
+                workspace_id=ws_oid,
+                user_id=user.id,
+                title=generate_conversation_title(clean_content),
+                request_id=request_id,
+            )
+
+        conv_oid = conv.id
+        now = datetime.now(timezone.utc)
+        user_msg = await self.message_repo.create_message(
+            CopilotMessage(
+                workspaceId=ws_oid,
+                conversationId=conv_oid,
+                requestId=request_id,
+                role=CopilotRole.USER,
+                content=clean_content,
+                status="completed",
+                createdAt=now,
+                updatedAt=now,
+            )
+        )
+        updated_conv = await self.conversation_repo.update_activity(
+            conversation_id=conv_oid,
+            workspace_id=ws_oid,
+            user_id=user.id,
+            last_message_at=now,
+            increment_messages=1,
+        )
+        if updated_conv is not None:
+            conv = updated_conv
+
+        recent_msgs = await self.message_repo.find_recent_for_history(
+            conversation_id=conv_oid,
+            workspace_id=ws_oid,
+            limit=MAX_HISTORY_FOR_AI,
+        )
+        history_payload: List[Dict[str, Any]] = [
+            {
+                "role": m.role.value if hasattr(m.role, "value") else str(m.role),
+                "content": m.content,
+                "workspaceId": str(ws_oid),
+            }
+            for m in recent_msgs
+            if m.id != user_msg.id
+        ]
+
+        yield self._format_sse(
+            "meta",
+            {
+                "conversation": _to_conversation_response(conv).model_dump(by_alias=True, mode="json"),
+                "userMessage": _to_message_response(user_msg).model_dump(by_alias=True, mode="json"),
+            },
+        )
+
+        ai_result = None
+        try:
+            async for item in self.copilot_ai_service.ask_stream(
+                workspace_id=str(ws_oid),
+                user=user,
+                question=clean_content,
+                conversation_history=history_payload,
+            ):
+                if item.get("type") == "token":
+                    yield self._format_sse("token", {"delta": item["delta"]})
+                elif item.get("type") == "result":
+                    ai_result = item["data"]
+        except Exception as exc:
+            err_msg = _sanitize_error_message(exc)
+            fail_now = datetime.now(timezone.utc)
+            await self.message_repo.create_message(
+                CopilotMessage(
+                    workspaceId=ws_oid,
+                    conversationId=conv_oid,
+                    requestId=request_id,
+                    role=CopilotRole.ASSISTANT,
+                    content="",
+                    status="failed",
+                    errorMessage=err_msg,
+                    createdAt=fail_now,
+                    updatedAt=fail_now,
+                )
+            )
+            yield self._format_sse("error", {"detail": err_msg})
+            return
+
+        if ai_result is None:
+            yield self._format_sse("error", {"detail": "AI model returned an empty response."})
+            return
+
+        done_now = datetime.now(timezone.utc)
+        evidence_models = [
+            CopilotEvidence(
+                type=ev.type,
+                label=ev.label,
+                path=ev.path,
+                count=ev.count,
+                entityId=ev.entity_id,
+            )
+            for ev in (ai_result.evidence or [])
+        ]
+        model_info = CopilotModelInfo(
+            provider=ai_result.provider,
+            modelName=ai_result.model_name,
+            tokensUsed=ai_result.total_tokens or 0,
+            inputTokens=ai_result.input_tokens,
+            outputTokens=ai_result.output_tokens,
+        )
+        assistant_msg = await self.message_repo.create_message(
+            CopilotMessage(
+                workspaceId=ws_oid,
+                conversationId=conv_oid,
+                requestId=request_id,
+                role=CopilotRole.ASSISTANT,
+                content=ai_result.answer,
+                status="completed",
+                evidence=evidence_models,
+                modelInfo=model_info,
+                createdAt=done_now,
+                updatedAt=done_now,
+            )
+        )
+        updated_conv = await self.conversation_repo.update_activity(
+            conversation_id=conv_oid,
+            workspace_id=ws_oid,
+            user_id=user.id,
+            last_message_at=done_now,
+            increment_messages=1,
+        )
+        if updated_conv is not None:
+            conv = updated_conv
+
+        turn = CopilotTurnResult(
+            conversation=_to_conversation_response(conv),
+            userMessage=_to_message_response(user_msg),
+            assistantMessage=_to_message_response(assistant_msg),
+            retried=False,
+        )
+        yield self._format_sse("done", turn.model_dump(by_alias=True, mode="json"))

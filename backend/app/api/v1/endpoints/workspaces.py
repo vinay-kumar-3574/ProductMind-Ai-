@@ -994,3 +994,42 @@ async def update_iam_member_permissions(
         is_owner=False,
         joined_at=updated.joined_at,
     )
+
+
+@router.delete(
+    "/{workspace_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete (archive) a workspace",
+)
+async def delete_workspace(
+    workspace_id: str,
+    current_user: User = Depends(get_current_user),
+    workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
+    membership_repo: WorkspaceMembershipRepository = Depends(
+        get_workspace_membership_repository
+    ),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+) -> Response:
+    workspace, _, is_owner, is_platform_admin = await _load_accessible_workspace(
+        workspace_id,
+        current_user,
+        workspace_repo,
+        membership_repo,
+    )
+    if not is_owner and not is_platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the workspace owner or platform admin can delete this workspace",
+        )
+
+    await workspace_repo.update(workspace.id, {"isArchived": True})
+    await _record_workspace_audit(
+        audit_repo=audit_repo,
+        workspace=workspace,
+        actor=current_user,
+        action=AuditAction.DELETED,
+        description=f"Deleted workspace '{workspace.name}'",
+        previous_state={"isArchived": False, "name": workspace.name},
+        new_state={"isArchived": True},
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

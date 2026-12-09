@@ -5,7 +5,7 @@ ProductMind AI agents (Feedback Intelligence, Prioritization, PRD, and PM Copilo
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Type, TypeVar, Union
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar, Union
 from pydantic import BaseModel
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
@@ -19,7 +19,9 @@ from app.ai.config import AISettings, ai_settings
 from app.ai.exceptions import (
     AIServiceException,
     AIConfigurationException,
+    AIProviderException,
     AIRateLimitException,
+    AITimeoutException,
 )
 from app.ai.providers.base import BaseLLMProvider
 from app.ai.providers import get_provider
@@ -61,6 +63,18 @@ class LLMService:
             self._fallback_providers[alternate] = get_provider(alt_settings)
         return self._fallback_providers[alternate]
 
+    @staticmethod
+    def _should_fallback(exc: Exception) -> bool:
+        if isinstance(exc, (AIRateLimitException, AITimeoutException)):
+            return True
+        if isinstance(exc, AIProviderException):
+            msg = str(exc).lower()
+            return any(
+                tok in msg
+                for tok in ("503", "unavailable", "high demand", "overloaded", "temporarily")
+            )
+        return False
+
     @property
     def is_configured(self) -> bool:
         """Indicates if active provider has valid credentials."""
@@ -101,30 +115,26 @@ class LLMService:
 
         try:
             return await self.provider.ainvoke_text(messages, **kwargs)
-        except AIRateLimitException:
+        except Exception as exc:
+            if not self._should_fallback(exc):
+                raise
             fallback = self._get_fallback_provider()
             if fallback is None:
                 raise
             logger.warning(
-                "Primary provider '%s' rate-limited on generate_text; falling back to '%s' (%s).",
+                "Primary provider '%s' unavailable (%s) on generate_text; falling back to '%s' (%s).",
                 self.provider_name,
+                type(exc).__name__,
                 fallback.provider_name,
                 fallback.model_name,
             )
             return await fallback.ainvoke_text(messages, **kwargs)
 
-    async def generate_chat(
-        self,
+    @staticmethod
+    def _normalize_messages(
         messages: List[Union[BaseMessage, ChatMessageInput, Dict[str, str]]],
-        **kwargs: Any,
-    ) -> str:
-        """
-        Generates a text completion from a sequence of chat messages.
-        Accepts LangChain BaseMessage instances, ChatMessageInput schemas, or raw dicts.
-        """
-        if not messages:
-            raise AIServiceException("Message list cannot be empty.", provider=self.provider_name)
-
+        provider_name: str,
+    ) -> List[BaseMessage]:
         normalized_messages: List[BaseMessage] = []
         for msg in messages:
             if isinstance(msg, BaseMessage):
@@ -148,22 +158,76 @@ class LLMService:
             else:
                 raise AIServiceException(
                     f"Unsupported message type: {type(msg).__name__}",
-                    provider=self.provider_name,
+                    provider=provider_name,
                 )
+        return normalized_messages
+
+    async def generate_chat(
+        self,
+        messages: List[Union[BaseMessage, ChatMessageInput, Dict[str, str]]],
+        **kwargs: Any,
+    ) -> str:
+        """
+        Generates a text completion from a sequence of chat messages.
+        Accepts LangChain BaseMessage instances, ChatMessageInput schemas, or raw dicts.
+        """
+        if not messages:
+            raise AIServiceException("Message list cannot be empty.", provider=self.provider_name)
+
+        normalized_messages = self._normalize_messages(messages, self.provider_name)
 
         try:
             return await self.provider.ainvoke_text(normalized_messages, **kwargs)
-        except AIRateLimitException:
+        except Exception as exc:
+            if not self._should_fallback(exc):
+                raise
             fallback = self._get_fallback_provider()
             if fallback is None:
                 raise
             logger.warning(
-                "Primary provider '%s' rate-limited on generate_chat; falling back to '%s' (%s).",
+                "Primary provider '%s' unavailable (%s) on generate_chat; falling back to '%s' (%s).",
                 self.provider_name,
+                type(exc).__name__,
                 fallback.provider_name,
                 fallback.model_name,
             )
             return await fallback.ainvoke_text(normalized_messages, **kwargs)
+
+    async def stream_chat(
+        self,
+        messages: List[Union[BaseMessage, ChatMessageInput, Dict[str, str]]],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """
+        Streams chat text deltas from the active provider, falling back to the alternate
+        free-tier provider on 429/503/timeout before any token is emitted.
+        """
+        if not messages:
+            raise AIServiceException("Message list cannot be empty.", provider=self.provider_name)
+
+        normalized_messages = self._normalize_messages(messages, self.provider_name)
+        emitted_any = False
+        try:
+            async for delta in self.provider.astream_text(normalized_messages, **kwargs):
+                if delta:
+                    emitted_any = True
+                    yield delta
+        except Exception as exc:
+            if emitted_any or not self._should_fallback(exc):
+                raise
+            fallback = self._get_fallback_provider()
+            if fallback is None:
+                raise
+            logger.warning(
+                "Primary provider '%s' unavailable (%s) on stream_chat; falling back to '%s' (%s).",
+                self.provider_name,
+                type(exc).__name__,
+                fallback.provider_name,
+                fallback.model_name,
+            )
+            async for delta in fallback.astream_text(normalized_messages, **kwargs):
+                if delta:
+                    yield delta
 
     async def generate_structured(
         self,
@@ -197,13 +261,16 @@ class LLMService:
 
         try:
             return await self.provider.ainvoke_structured(target_schema, call_messages, **kwargs)
-        except AIRateLimitException:
+        except Exception as exc:
+            if not self._should_fallback(exc):
+                raise
             fallback = self._get_fallback_provider()
             if fallback is None:
                 raise
             logger.warning(
-                "Primary provider '%s' rate-limited on generate_structured (%s); falling back to '%s' (%s).",
+                "Primary provider '%s' unavailable (%s) on generate_structured (%s); falling back to '%s' (%s).",
                 self.provider_name,
+                type(exc).__name__,
                 target_schema.__name__,
                 fallback.provider_name,
                 fallback.model_name,

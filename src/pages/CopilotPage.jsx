@@ -244,13 +244,67 @@ export function CopilotPage() {
       return [...prev, optimisticUserMsg]
     })
 
+    const streamingAssistantId = `stream-${effectiveRequestId}`
     try {
-      const result = await copilotService.sendMessage({
-        workspaceId: wsIdAtSend,
-        conversationId,
-        message: trimmed,
-        requestId: effectiveRequestId,
-      })
+      const canStream =
+        typeof copilotService.streamMessage === 'function' &&
+        typeof ReadableStream !== 'undefined' &&
+        typeof fetch === 'function'
+
+      const result = canStream
+        ? await copilotService.streamMessage({
+            workspaceId: wsIdAtSend,
+            conversationId,
+            message: trimmed,
+            requestId: effectiveRequestId,
+            onMeta: (meta) => {
+              if (workspaceEpochRef.current !== wsEpochAtSend) return
+              if (meta?.conversation) {
+                const returnedConv = meta.conversation
+                setConversations((prev) => {
+                  const exists = prev.some((c) => c.id === returnedConv.id)
+                  const updated = exists
+                    ? prev.map((c) => (c.id === returnedConv.id ? returnedConv : c))
+                    : [returnedConv, ...prev]
+                  return [...updated].sort(
+                    (a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0)
+                  )
+                })
+                setActiveConversationId(returnedConv.id)
+              }
+            },
+            onToken: (delta) => {
+              if (workspaceEpochRef.current !== wsEpochAtSend) return
+              setMessages((prev) => {
+                const idx = prev.findIndex((m) => m.id === streamingAssistantId)
+                if (idx >= 0) {
+                  const next = [...prev]
+                  next[idx] = {
+                    ...next[idx],
+                    content: `${next[idx].content || ''}${delta}`,
+                  }
+                  return next
+                }
+                return [
+                  ...prev,
+                  {
+                    id: streamingAssistantId,
+                    role: 'assistant',
+                    content: delta,
+                    status: 'streaming',
+                    createdAt: new Date().toISOString(),
+                    evidence: [],
+                  },
+                ]
+              })
+            },
+          })
+        : await copilotService.sendMessage({
+            workspaceId: wsIdAtSend,
+            conversationId,
+            message: trimmed,
+            requestId: effectiveRequestId,
+          })
 
       if (workspaceEpochRef.current !== wsEpochAtSend) {
         return
@@ -281,6 +335,7 @@ export function CopilotPage() {
           const filtered = prev.filter(
             (m) =>
               m.id !== `temp-${effectiveRequestId}` &&
+              m.id !== streamingAssistantId &&
               m.requestId !== effectiveRequestId
           )
           const next = [...filtered]
@@ -297,6 +352,7 @@ export function CopilotPage() {
         })
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== streamingAssistantId))
       if (workspaceEpochRef.current !== wsEpochAtSend) {
         return
       }

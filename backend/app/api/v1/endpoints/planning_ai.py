@@ -7,6 +7,7 @@ user stories with acceptance criteria, retrieving plans, and managing the human 
 import logging
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 
 from app.ai.agents.product_planning import (
     ProductPlanningAgent,
@@ -134,6 +135,27 @@ async def generate_product_plan(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An unexpected error occurred during product plan generation.",
         )
+
+
+@router.post(
+    "/generate/stream",
+    summary="Stream Progressive Product Plan Generation (SSE)",
+    description="Runs PRD generation stages concurrently and streams each completed stage via SSE before emitting the persisted PRD.",
+)
+async def stream_generate_product_plan(
+    payload: GenerateProductPlanRequest,
+    current_user: User = Depends(get_current_user),
+    service: ProductPlanningService = Depends(get_product_planning_service),
+):
+    return StreamingResponse(
+        service.generate_plan_stream(request=payload, user=current_user),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post(

@@ -9,7 +9,7 @@ import asyncio
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
 from pydantic import BaseModel, ValidationError
 from langchain_core.messages import BaseMessage
 from langchain_groq import ChatGroq
@@ -249,6 +249,50 @@ class GroqProvider(BaseLLMProvider):
                 self.metrics.failed_requests += 1
                 raise self._map_exception(exc)
 
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Streams generated text chunks from Groq, stripping any <think>...</think> blocks."""
+        client = self.get_chat_model(**kwargs)
+        in_think = False
+        buffer = ""
+        try:
+            async for chunk in client.astream(messages):
+                content = getattr(chunk, "content", "")
+                piece = ""
+                if isinstance(content, str):
+                    piece = content
+                elif isinstance(content, list):
+                    piece = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    )
+                if not piece:
+                    continue
+                buffer += piece
+                while buffer:
+                    if in_think:
+                        end_idx = buffer.find("</think>")
+                        if end_idx == -1:
+                            buffer = ""
+                            break
+                        buffer = buffer[end_idx + len("</think>") :].lstrip()
+                        in_think = False
+                    else:
+                        start_idx = buffer.find("<think>")
+                        if start_idx == -1:
+                            yield buffer
+                            buffer = ""
+                            break
+                        if start_idx > 0:
+                            yield buffer[:start_idx]
+                        buffer = buffer[start_idx + len("<think>") :]
+                        in_think = True
+        except Exception as exc:
+            raise self._map_exception(exc)
+
     async def ainvoke_structured(
         self,
         schema: Type[T],
@@ -378,6 +422,50 @@ class GroqProvider(BaseLLMProvider):
                         continue
                 self.metrics.failed_requests += 1
                 raise self._map_exception(exc)
+
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Streams generated text chunks from Groq, stripping any <think>...</think> blocks."""
+        client = self.get_chat_model(**kwargs)
+        in_think = False
+        buffer = ""
+        try:
+            async for chunk in client.astream(messages):
+                content = getattr(chunk, "content", "")
+                piece = ""
+                if isinstance(content, str):
+                    piece = content
+                elif isinstance(content, list):
+                    piece = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    )
+                if not piece:
+                    continue
+                buffer += piece
+                while buffer:
+                    if in_think:
+                        end_idx = buffer.find("</think>")
+                        if end_idx == -1:
+                            buffer = ""
+                            break
+                        buffer = buffer[end_idx + len("</think>") :].lstrip()
+                        in_think = False
+                    else:
+                        start_idx = buffer.find("<think>")
+                        if start_idx == -1:
+                            yield buffer
+                            buffer = ""
+                            break
+                        if start_idx > 0:
+                            yield buffer[:start_idx]
+                        buffer = buffer[start_idx + len("<think>") :]
+                        in_think = True
+        except Exception as exc:
+            raise self._map_exception(exc)
 
     @staticmethod
     def _is_degenerate_structured_output(result: BaseModel) -> bool:

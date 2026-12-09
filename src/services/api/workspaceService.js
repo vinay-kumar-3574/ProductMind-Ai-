@@ -62,6 +62,18 @@ export const workspaceService = {
   },
 
   /**
+   * Delete (archive) a workspace
+   */
+  async deleteWorkspace(workspaceId) {
+    const url = API_ENDPOINTS.WORKSPACES.DETAIL(workspaceId)
+    const response = await apiClient.delete(url)
+    if (!response?.success) {
+      throw new Error(response?.error || 'Failed to delete workspace')
+    }
+    return response.data
+  },
+
+  /**
    * List all members of a workspace
    */
   async getMembers(workspaceId, params = {}) {

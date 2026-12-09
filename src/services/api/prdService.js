@@ -6,6 +6,7 @@
  */
 
 import { apiClient, getActiveWorkspaceId } from './apiClient'
+import { streamSsePost } from './sseClient'
 import { API_ENDPOINTS } from './types'
 
 /**
@@ -106,6 +107,62 @@ export const prdService = {
       throw err
     }
     return normalizePlan(response.data)
+  },
+
+  /**
+   * Stream progressive PRD generation stages via SSE (`stage*` -> `done`),
+   * invoking `onStage(stagePayload)` as each parallel stage completes.
+   */
+  async streamGenerateProductPlan({
+    workspaceId = null,
+    featureGroupId,
+    strategicContext = null,
+    onStage,
+  }) {
+    const wsId = workspaceId || getActiveWorkspaceId()
+    if (!wsId) {
+      throw new Error('Workspace ID is required to generate a product plan.')
+    }
+    if (!featureGroupId) {
+      throw new Error('Feature group ID is required.')
+    }
+
+    const normalizedStrategicContext =
+      typeof strategicContext === 'string'
+        ? { product_name: strategicContext, additional_planning_instructions: strategicContext }
+        : strategicContext
+
+    const payload = {
+      workspace_id: wsId,
+      feature_group_id: featureGroupId,
+      ...(normalizedStrategicContext ? { strategic_context: normalizedStrategicContext } : {}),
+    }
+
+    let finalPlan = null
+    let streamError = null
+
+    await streamSsePost(API_ENDPOINTS.AI_PLANNING.GENERATE_STREAM, payload, {
+      timeout: 95000,
+      onEvent: (eventName, data) => {
+        if (eventName === 'stage') {
+          onStage?.(data)
+        } else if (eventName === 'done') {
+          finalPlan = data
+        } else if (eventName === 'error') {
+          const err = new Error(data?.detail || 'Failed to generate product plan.')
+          err.status = data?.status || 500
+          streamError = err
+        }
+      },
+    })
+
+    if (streamError) {
+      throw streamError
+    }
+    if (!finalPlan) {
+      throw new Error('PRD stream ended before final plan was saved.')
+    }
+    return normalizePlan(finalPlan)
   },
 
   /**

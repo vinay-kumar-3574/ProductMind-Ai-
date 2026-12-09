@@ -6,7 +6,7 @@ retry configuration, and comprehensive domain error mapping.
 
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, Dict, List, Optional, Type, TypeVar
 from pydantic import BaseModel, ValidationError
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
@@ -103,6 +103,29 @@ class GeminiProvider(BaseLLMProvider):
         except Exception as exc:
             raise self._map_exception(exc)
 
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Streams generated text chunks from Gemini in real time."""
+        client = self.get_chat_model(**kwargs)
+        try:
+            async for chunk in client.astream(messages):
+                content = getattr(chunk, "content", "")
+                text = ""
+                if isinstance(content, str):
+                    text = content
+                elif isinstance(content, list):
+                    text = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    )
+                if text:
+                    yield text
+        except Exception as exc:
+            raise self._map_exception(exc)
+
     async def ainvoke_text(
         self,
         messages: List[BaseMessage],
@@ -122,6 +145,29 @@ class GeminiProvider(BaseLLMProvider):
                     for part in content
                 )
             return str(content)
+        except Exception as exc:
+            raise self._map_exception(exc)
+
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Streams generated text chunks from Gemini in real time."""
+        client = self.get_chat_model(**kwargs)
+        try:
+            async for chunk in client.astream(messages):
+                content = getattr(chunk, "content", "")
+                text = ""
+                if isinstance(content, str):
+                    text = content
+                elif isinstance(content, list):
+                    text = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    )
+                if text:
+                    yield text
         except Exception as exc:
             raise self._map_exception(exc)
 
@@ -152,6 +198,29 @@ class GeminiProvider(BaseLLMProvider):
                 provider=self.provider_name,
                 original_exception=val_err,
             )
+        except Exception as exc:
+            raise self._map_exception(exc)
+
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """Streams generated text chunks from Gemini in real time."""
+        client = self.get_chat_model(**kwargs)
+        try:
+            async for chunk in client.astream(messages):
+                content = getattr(chunk, "content", "")
+                text = ""
+                if isinstance(content, str):
+                    text = content
+                elif isinstance(content, list):
+                    text = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in content
+                    )
+                if text:
+                    yield text
         except Exception as exc:
             raise self._map_exception(exc)
 

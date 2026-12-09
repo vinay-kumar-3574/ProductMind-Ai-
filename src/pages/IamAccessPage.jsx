@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   ShieldCheck,
   UserPlus,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   AlertCircle,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-react'
 import { useWorkspace } from '../context/WorkspaceContext'
 import { useApp } from '../context/AppContext'
@@ -42,7 +44,8 @@ const FALLBACK_MODULES = [
 ]
 
 export default function IamAccessPage() {
-  const { currentWorkspace, currentWorkspaceId, refreshIamPermissions } = useWorkspace()
+  const navigate = useNavigate()
+  const { currentWorkspace, currentWorkspaceId, refreshIamPermissions, deleteWorkspace } = useWorkspace()
   const { addToast } = useApp()
 
   const [modules, setModules] = useState(FALLBACK_MODULES)
@@ -61,6 +64,11 @@ export default function IamAccessPage() {
     FALLBACK_MODULES.filter((m) => m.key !== 'iam').map((m) => m.key)
   )
   const [isAdding, setIsAdding] = useState(false)
+
+  // Delete Workspace Modal State
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deleteConfirmName, setDeleteConfirmName] = useState('')
+  const [isDeletingWorkspace, setIsDeletingWorkspace] = useState(false)
 
   const loadIamMembers = useCallback(async () => {
     if (!currentWorkspaceId) return
@@ -524,6 +532,102 @@ export default function IamAccessPage() {
             <button type="submit" disabled={isAdding} className="iam-btn-primary">
               {isAdding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
               <span>{isAdding ? 'Adding...' : 'Grant Access'}</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Danger Zone: Delete Workspace */}
+      <div className="iam-panel p-5 border-[color-mix(in_oklch,var(--iam-destructive)_32%,transparent)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iam-destructive)]">
+              <AlertTriangle className="w-4 h-4" />
+              <span>Danger Zone — Delete Workspace</span>
+            </div>
+            <p className="text-[12px] text-[var(--iam-muted-foreground)]">
+              Deleting{' '}
+              <span className="font-medium text-[var(--iam-foreground)]">
+                {currentWorkspace?.name || 'this workspace'}
+              </span>{' '}
+              archives the workspace and revokes access for all employees. Only the workspace owner can perform this action.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteConfirmName('')
+              setShowDeleteModal(true)
+            }}
+            disabled={!currentWorkspaceId}
+            className="iam-btn-outline shrink-0 border-[color-mix(in_oklch,var(--iam-destructive)_45%,transparent)] text-[var(--iam-destructive)] hover:bg-[color-mix(in_oklch,var(--iam-destructive)_10%,transparent)]"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Workspace</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Delete Workspace Confirmation Modal */}
+      <Modal
+        isOpen={showDeleteModal}
+        onClose={() => !isDeletingWorkspace && setShowDeleteModal(false)}
+        title="Delete Workspace"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (!currentWorkspaceId || isDeletingWorkspace) return
+            const expected = (currentWorkspace?.name || '').trim()
+            if (expected && deleteConfirmName.trim() !== expected) {
+              addToast(`Type "${expected}" exactly to confirm deletion.`, 'warning')
+              return
+            }
+            setIsDeletingWorkspace(true)
+            const res = await deleteWorkspace(currentWorkspaceId)
+            setIsDeletingWorkspace(false)
+            if (res?.success) {
+              setShowDeleteModal(false)
+              addToast(`Workspace "${expected}" deleted.`, 'info')
+              navigate('/')
+            } else {
+              addToast(res?.error || 'Failed to delete workspace', 'error')
+            }
+          }}
+          className="space-y-4"
+        >
+          <p className="text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
+            This will archive <span className="font-semibold">{currentWorkspace?.name}</span> and remove it from your active workspaces. Type{' '}
+            <span className="font-mono font-semibold text-rose-500">{currentWorkspace?.name}</span> below to confirm.
+          </p>
+          <input
+            type="text"
+            required
+            value={deleteConfirmName}
+            onChange={(e) => setDeleteConfirmName(e.target.value)}
+            placeholder={currentWorkspace?.name || 'Workspace name'}
+            className="w-full h-9 px-3 rounded-[6px] text-[12.5px] bg-slate-900/5 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+          />
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(false)}
+              disabled={isDeletingWorkspace}
+              className="iam-btn-outline"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={
+                isDeletingWorkspace ||
+                (Boolean(currentWorkspace?.name) && deleteConfirmName.trim() !== currentWorkspace?.name.trim())
+              }
+              className="h-8 px-3 rounded-[6px] inline-flex items-center gap-1.5 text-[12px] font-medium bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-45 cursor-pointer"
+            >
+              {isDeletingWorkspace ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+              <span>{isDeletingWorkspace ? 'Deleting...' : 'Confirm Delete'}</span>
             </button>
           </div>
         </form>

@@ -4,9 +4,11 @@ Orchestrates feature group and prioritization retrieval, workspace authorization
 LLM plan generation, human review lifecycle, and MongoDB PRD persistence.
 """
 
+import asyncio
 from datetime import datetime, timezone
+import json
 import logging
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Set
 from bson import ObjectId
 from fastapi import HTTPException, status
 
@@ -324,6 +326,7 @@ class ProductPlanningService:
         self,
         request: GenerateProductPlanRequest,
         user: User,
+        on_stage_complete: Optional[Callable[[str, Any, int], Awaitable[None]]] = None,
     ) -> ProductPlanResponse:
         """
         Generates a complete product plan: PRD, user stories, acceptance criteria,
@@ -418,6 +421,7 @@ class ProductPlanningService:
             prioritization_data=prioritization_data,
             strategic_context=request.strategic_context,
             max_retries=1,
+            on_stage_complete=on_stage_complete,
         )
 
         plan_output: ProductPlanningAgentOutput = exec_result.data
@@ -949,6 +953,102 @@ class ProductPlanningService:
 
         return self._prd_to_response(saved_prd)
 
+    @staticmethod
+    def _stage_preview_sections(stage_name: str, out: Any) -> Dict[str, Any]:
+        """Builds lightweight partial PRD section previews as each parallel stage completes."""
+        sections: Dict[str, Any] = {}
+        if stage_name == "core_prd_narrative":
+            if getattr(out, "executive_summary", None):
+                sections["overview"] = out.executive_summary
+            if getattr(out, "problem_statement", None):
+                sections["problemStatement"] = out.problem_statement
+            if getattr(out, "proposed_solution", None):
+                sections["proposedSolution"] = out.proposed_solution
+            if getattr(out, "target_users", None):
+                sections["targetUsers"] = "\n".join(f"- {u}" for u in out.target_users)
+            if getattr(out, "customer_pain_points", None):
+                sections["customerPainPoints"] = "\n".join(f"- {p}" for p in out.customer_pain_points)
+        elif stage_name == "core_prd_requirements":
+            if getattr(out, "functional_requirements", None):
+                sections["functionalRequirements"] = "\n".join(
+                    f"- [{r.requirement_id}] {r.title}: {r.description}"
+                    for r in out.functional_requirements
+                )
+            if getattr(out, "non_functional_requirements", None):
+                sections["nonFunctionalRequirements"] = "\n".join(
+                    f"- [{r.requirement_id}] {r.title}: {r.description}"
+                    for r in out.non_functional_requirements
+                )
+            if getattr(out, "success_metrics", None):
+                sections["goalsAndSuccessMetrics"] = "\n".join(f"- {m}" for m in out.success_metrics)
+            if getattr(out, "dependencies", None):
+                sections["dependenciesAndConstraints"] = "\n".join(f"- {d}" for d in out.dependencies)
+            if getattr(out, "risks_and_assumptions", None):
+                sections["risksAndMitigations"] = "\n".join(f"- {r}" for r in out.risks_and_assumptions)
+        elif stage_name == "user_stories":
+            stories = getattr(out, "user_stories", None) or []
+            if stories:
+                sections["userStories"] = "\n".join(
+                    f"- {s.story_id}: {s.title} — {s.description}" for s in stories
+                )
+        elif stage_name == "technical_specifications":
+            roadmap = getattr(out, "roadmap_recommendations", None) or []
+            if roadmap:
+                sections["releasePlan"] = "\n".join(
+                    f"- {rp.phase_name}: {rp.objective}" for rp in roadmap
+                )
+        return sections
+
+    async def generate_plan_stream(
+        self,
+        request: GenerateProductPlanRequest,
+        user: User,
+    ) -> AsyncIterator[str]:
+        """
+        Streams progressive PRD stage completions via SSE (stage* -> done | error),
+        so PRD Studio updates sections as each parallel LLM stage finishes.
+        """
+        queue: asyncio.Queue = asyncio.Queue()
+
+        async def _on_stage(stage_name: str, out: Any, completed_count: int) -> None:
+            await queue.put(
+                (
+                    "stage",
+                    {
+                        "stage": stage_name,
+                        "completed": completed_count,
+                        "total": 4,
+                        "progress": min(95, int((completed_count / 4) * 100)),
+                        "title": getattr(out, "title", None) if stage_name == "core_prd_narrative" else None,
+                        "sections": self._stage_preview_sections(stage_name, out),
+                    },
+                )
+            )
+
+        async def _runner() -> None:
+            try:
+                plan = await self.generate_plan(request=request, user=user, on_stage_complete=_on_stage)
+                await queue.put(("done", plan.model_dump(by_alias=True, mode="json")))
+            except HTTPException as exc:
+                await queue.put(("error", {"detail": exc.detail, "status": exc.status_code}))
+            except Exception as exc:
+                logger.exception("Error in generate_plan_stream: %s", exc)
+                await queue.put(("error", {"detail": str(exc)}))
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(_runner())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                event_name, payload = item
+                yield f"event: {event_name}\ndata: {json.dumps(payload, default=str)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
+
     async def generate_prd_only(
         self,
         request: GeneratePRDRequest,
@@ -1012,6 +1112,7 @@ class ProductPlanningService:
             prioritization_data=prioritization_data,
             strategic_context=request.strategic_context,
             max_retries=1,
+            on_stage_complete=on_stage_complete,
         )
 
         user_stories = [UserStory(**s) for s in existing_prd.user_stories] if existing_prd and existing_prd.user_stories else []

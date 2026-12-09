@@ -6,6 +6,7 @@ Thin, workspace-authorized FastAPI layer delegating to CopilotConversationServic
 import logging
 from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 
 from app.ai.exceptions import (
     AIAuthenticationException,
@@ -90,6 +91,30 @@ async def send_copilot_message(
     except Exception as exc:
         logger.exception("Unhandled error in POST /copilot/chat")
         raise _map_ai_exception(exc)
+
+
+@router.post("/chat/stream")
+async def stream_copilot_message(
+    payload: CopilotChatRequest,
+    current_user: User = Depends(get_current_user),
+    service: "CopilotConversationService" = Depends(get_copilot_conversation_service),
+):
+    """Stream a workspace-aware Product Copilot response via SSE while persisting the turn in Atlas."""
+    return StreamingResponse(
+        service.send_message_stream(
+            workspace_id=payload.workspace_id,
+            user=current_user,
+            content=payload.message,
+            conversation_id=payload.conversation_id,
+            request_id=payload.request_id,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/conversations", response_model=CopilotConversationListResponse)

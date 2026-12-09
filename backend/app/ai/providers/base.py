@@ -5,7 +5,7 @@ providers (Anthropic, OpenAI, etc.) without modifying downstream agent logic.
 """
 
 from abc import ABC, abstractmethod
-from typing import Any, List, Optional, Type, TypeVar
+from typing import Any, AsyncIterator, List, Optional, Type, TypeVar
 from pydantic import BaseModel
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
@@ -64,4 +64,17 @@ class BaseLLMProvider(ABC):
         Validates output against the supplied Pydantic schema class.
         """
         pass
+
+    async def astream_text(
+        self,
+        messages: List[BaseMessage],
+        **kwargs: Any,
+    ) -> AsyncIterator[str]:
+        """
+        Asynchronously streams text deltas from the LLM.
+        Default fallback yields the full ainvoke_text response as a single chunk.
+        """
+        text = await self.ainvoke_text(messages, **kwargs)
+        if text:
+            yield text
 

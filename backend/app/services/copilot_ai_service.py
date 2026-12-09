@@ -10,7 +10,7 @@ import json
 import logging
 import math
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -603,17 +603,13 @@ class CopilotAIService:
             return (inp, out, tot)
         return None
 
-    async def ask(
+    async def _prepare_ask(
         self,
         workspace_id: str,
         user: User,
         question: str,
         conversation_history: Optional[List[Any]] = None,
-    ) -> CopilotAIResponse:
-        """
-        Answers a user's workspace-scoped product question using Phase 4.2 context
-        and the configured Groq LLMService under strict free-tier constraints.
-        """
+    ) -> Dict[str, Any]:
         if not question or not question.strip():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -641,26 +637,16 @@ class CopilotAIService:
 
         self._in_flight_keys.add(dedup_key)
         try:
-            # Step 1: Retrieve verified workspace context (raises 400/403/404 if invalid/unauthorized)
-            # Context retrieval failure MUST abort before calling Groq.
-            context = await self.context_service.get_workspace_context(
-                workspace_id=workspace_id,
-                user=user,
-                question=bounded_question,
-            )
-
-            # Step 2: Validate & bound recent conversation history first so follow-up intent works
             history_messages, dropped_history_count = self._validate_and_bound_history(
                 conversation_history, workspace_id=workspace_id
             )
-
-            # Step 3: Deterministic intent, follow-up & domain prioritization + free-tier trimming
             intent_category, ordered_domains, is_follow_up = classify_question_intent(
                 bounded_question, history_messages=history_messages
             )
             is_chitchat = intent_category == "conversational"
+
+            context = None
             if is_chitchat:
-                context_json = "{}"
                 context_meta = {
                     "orderedDomains": [],
                     "contextTrimmed": False,
@@ -673,6 +659,11 @@ class CopilotAIService:
                 user_prompt = bounded_question
                 effective_max_tokens = min(self.max_output_tokens, 120)
             else:
+                context = await self.context_service.get_workspace_context(
+                    workspace_id=workspace_id,
+                    user=user,
+                    question=bounded_question,
+                )
                 context_json, context_meta = self._build_bounded_context_payload(context, ordered_domains)
                 active_system_prompt = SYSTEM_PROMPT
                 user_prompt = (
@@ -687,13 +678,11 @@ class CopilotAIService:
             context_meta["isFollowUp"] = is_follow_up
             context_meta["dataLimitations"] = [] if is_chitchat else context.metadata.data_limitations
 
-            # Step 4: Construct bounded message list
             messages: List[BaseMessage] = [
                 SystemMessage(content=active_system_prompt),
                 *history_messages,
                 HumanMessage(content=user_prompt),
             ]
-
             context_meta.update(
                 {
                     "systemPromptTokens": estimate_tokens(active_system_prompt),
@@ -704,111 +693,193 @@ class CopilotAIService:
                     "temperature": self.temperature,
                 }
             )
+            return {
+                "dedup_key": dedup_key,
+                "user_key": user_key,
+                "context": context,
+                "ordered_domains": ordered_domains,
+                "is_chitchat": is_chitchat,
+                "context_meta": context_meta,
+                "messages": messages,
+                "effective_max_tokens": effective_max_tokens,
+            }
+        except Exception:
+            self._in_flight_keys.discard(dedup_key)
+            raise
 
-            # Step 5: Invoke existing LLMService.generate_chat() once with free-tier caps
+    def _map_llm_exception(self, exc: Exception, workspace_id: str) -> Exception:
+        if isinstance(exc, AIAuthenticationException):
+            logger.error("Copilot AI authentication error for workspace=%s", workspace_id)
+            return AIAuthenticationException(
+                "AI provider authentication failed. Please verify provider configuration.",
+                provider=exc.provider,
+                original_exception=exc.original_exception,
+            )
+        if isinstance(exc, AIRateLimitException):
+            logger.warning("Copilot AI rate limit hit for workspace=%s", workspace_id)
+            return AIRateLimitException(
+                "AI rate limit or free-tier quota temporarily exceeded. Please wait briefly and retry.",
+                provider=exc.provider,
+                original_exception=exc.original_exception,
+            )
+        if isinstance(exc, AITimeoutException):
+            logger.warning("Copilot AI timeout for workspace=%s", workspace_id)
+            return AITimeoutException(
+                "AI model request timed out. Please retry with a shorter question.",
+                provider=exc.provider,
+                original_exception=exc.original_exception,
+            )
+        if isinstance(exc, (AIConfigurationException, AISchemaValidationException, AIServiceException)):
+            return exc
+        if isinstance(exc, AIProviderException):
+            msg_lower = str(exc).lower()
+            orig_lower = str(exc.original_exception or "").lower()
+            if "403" in msg_lower or "403" in orig_lower or "forbidden" in msg_lower or "forbidden" in orig_lower:
+                return AIAuthenticationException(
+                    "AI provider rejected credentials or access permissions (403).",
+                    provider=exc.provider,
+                    original_exception=exc.original_exception,
+                )
+            return AIProviderException(
+                "AI upstream service is temporarily unavailable. Please retry shortly.",
+                provider=exc.provider,
+                original_exception=exc.original_exception,
+            )
+        if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+            return AITimeoutException(
+                "AI model request timed out.",
+                provider=self.llm_service.provider_name,
+                original_exception=exc,
+            )
+        return AIProviderException(
+            "Unexpected error while generating AI response.",
+            provider=self.llm_service.provider_name,
+            original_exception=exc,
+        )
+
+    def _finalize_response(
+        self,
+        raw_answer: str,
+        before_usage: Optional[Tuple[int, int, int]],
+        context: WorkspaceCopilotContext,
+        ordered_domains: List[str],
+        is_chitchat: bool,
+        context_meta: Dict[str, Any],
+    ) -> CopilotAIResponse:
+        if not isinstance(raw_answer, str) or not raw_answer.strip():
+            raise AIServiceException(
+                "AI model returned an empty response.",
+                provider=self.llm_service.provider_name,
+            )
+
+        answer = raw_answer.strip()
+        after_usage = self._snapshot_provider_usage()
+        input_tokens: Optional[int] = None
+        output_tokens: Optional[int] = None
+        total_tokens: Optional[int] = None
+        if before_usage is not None and after_usage is not None:
+            d_in = after_usage[0] - before_usage[0]
+            d_out = after_usage[1] - before_usage[1]
+            d_tot = after_usage[2] - before_usage[2]
+            if d_in > 0 or d_out > 0 or d_tot > 0:
+                input_tokens = d_in
+                output_tokens = d_out
+                total_tokens = d_tot
+
+        evidence = [] if is_chitchat else self._extract_evidence(context, ordered_domains, answer)
+        return CopilotAIResponse(
+            answer=answer,
+            provider=self.llm_service.provider_name,
+            modelName=self.llm_service.model_name,
+            inputTokens=input_tokens,
+            outputTokens=output_tokens,
+            totalTokens=total_tokens,
+            evidence=evidence,
+            contextMetadata=context_meta,
+        )
+
+    async def ask(
+        self,
+        workspace_id: str,
+        user: User,
+        question: str,
+        conversation_history: Optional[List[Any]] = None,
+    ) -> CopilotAIResponse:
+        """
+        Answers a user's workspace-scoped product question using Phase 4.2 context
+        and the configured LLMService under strict free-tier constraints.
+        """
+        prep = await self._prepare_ask(workspace_id, user, question, conversation_history)
+        dedup_key = prep["dedup_key"]
+        try:
             before_usage = self._snapshot_provider_usage()
-            self._last_request_at[user_key] = time.monotonic()
-
+            self._last_request_at[prep["user_key"]] = time.monotonic()
             try:
                 raw_answer = await self.llm_service.generate_chat(
-                    messages,
+                    prep["messages"],
                     temperature=self.temperature,
-                    max_output_tokens=effective_max_tokens,
+                    max_output_tokens=prep["effective_max_tokens"],
                     max_retries=0,
                 )
-            except AIAuthenticationException as exc:
-                logger.error("Copilot AI authentication error for workspace=%s", workspace_id)
-                raise AIAuthenticationException(
-                    "AI provider authentication failed. Please verify provider configuration.",
-                    provider=exc.provider,
-                    original_exception=exc.original_exception,
-                ) from exc
-            except AIRateLimitException as exc:
-                logger.warning("Copilot AI rate limit hit for workspace=%s", workspace_id)
-                raise AIRateLimitException(
-                    "AI rate limit or free-tier quota temporarily exceeded. Please wait briefly and retry.",
-                    provider=exc.provider,
-                    original_exception=exc.original_exception,
-                ) from exc
-            except AITimeoutException as exc:
-                logger.warning("Copilot AI timeout for workspace=%s", workspace_id)
-                raise AITimeoutException(
-                    "AI model request timed out. Please retry with a shorter question.",
-                    provider=exc.provider,
-                    original_exception=exc.original_exception,
-                ) from exc
-            except AIConfigurationException as exc:
-                logger.error("Copilot AI configuration error: %s", exc.message)
-                raise
-            except AIProviderException as exc:
-                msg_lower = str(exc).lower()
-                orig_lower = str(exc.original_exception or "").lower()
-                if "403" in msg_lower or "403" in orig_lower or "forbidden" in msg_lower or "forbidden" in orig_lower:
-                    logger.error("Copilot AI authorization error (403) for workspace=%s", workspace_id)
-                    raise AIAuthenticationException(
-                        "AI provider rejected credentials or access permissions (403).",
-                        provider=exc.provider,
-                        original_exception=exc.original_exception,
-                    ) from exc
-                logger.error("Copilot AI upstream provider error for workspace=%s: %s", workspace_id, type(exc).__name__)
-                raise AIProviderException(
-                    "AI upstream service is temporarily unavailable. Please retry shortly.",
-                    provider=exc.provider,
-                    original_exception=exc.original_exception,
-                ) from exc
-            except AISchemaValidationException:
-                raise
-            except AIServiceException:
-                raise
-            except (asyncio.TimeoutError, TimeoutError) as exc:
-                logger.warning("Copilot AI asyncio timeout for workspace=%s", workspace_id)
-                raise AITimeoutException(
-                    "AI model request timed out.",
-                    provider=self.llm_service.provider_name,
-                    original_exception=exc,
-                ) from exc
             except Exception as exc:
-                logger.error("Unexpected Copilot AI error for workspace=%s: %s", workspace_id, type(exc).__name__)
-                raise AIProviderException(
-                    "Unexpected error while generating AI response.",
-                    provider=self.llm_service.provider_name,
-                    original_exception=exc,
-                ) from exc
+                raise self._map_llm_exception(exc, workspace_id) from exc
 
-            if not isinstance(raw_answer, str) or not raw_answer.strip():
-                raise AIServiceException(
-                    "AI model returned an empty response.",
-                    provider=self.llm_service.provider_name,
-                )
-
-            answer = raw_answer.strip()
-
-            # Step 6: Capture actual token usage delta when available (never fabricate)
-            after_usage = self._snapshot_provider_usage()
-            input_tokens: Optional[int] = None
-            output_tokens: Optional[int] = None
-            total_tokens: Optional[int] = None
-            if before_usage is not None and after_usage is not None:
-                d_in = after_usage[0] - before_usage[0]
-                d_out = after_usage[1] - before_usage[1]
-                d_tot = after_usage[2] - before_usage[2]
-                if d_in > 0 or d_out > 0 or d_tot > 0:
-                    input_tokens = d_in
-                    output_tokens = d_out
-                    total_tokens = d_tot
-
-            evidence = [] if is_chitchat else self._extract_evidence(context, ordered_domains, answer)
-
-            return CopilotAIResponse(
-                answer=answer,
-                provider=self.llm_service.provider_name,
-                modelName=self.llm_service.model_name,
-                inputTokens=input_tokens,
-                outputTokens=output_tokens,
-                totalTokens=total_tokens,
-                evidence=evidence,
-                contextMetadata=context_meta,
+            return self._finalize_response(
+                raw_answer=raw_answer,
+                before_usage=before_usage,
+                context=prep["context"],
+                ordered_domains=prep["ordered_domains"],
+                is_chitchat=prep["is_chitchat"],
+                context_meta=prep["context_meta"],
             )
+        finally:
+            self._in_flight_keys.discard(dedup_key)
+
+    async def ask_stream(
+        self,
+        workspace_id: str,
+        user: User,
+        question: str,
+        conversation_history: Optional[List[Any]] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """
+        Streams token deltas for a workspace-scoped Copilot question, then yields
+        the finalized CopilotAIResponse with evidence metadata.
+        """
+        prep = await self._prepare_ask(workspace_id, user, question, conversation_history)
+        dedup_key = prep["dedup_key"]
+        try:
+            before_usage = self._snapshot_provider_usage()
+            self._last_request_at[prep["user_key"]] = time.monotonic()
+            chunks: List[str] = []
+            stream_kwargs: Dict[str, Any] = {
+                "temperature": self.temperature,
+                "max_output_tokens": prep["effective_max_tokens"],
+                "max_retries": 0,
+            }
+            if self.llm_service.provider_name == "groq":
+                stream_kwargs["reasoning_effort"] = "none"
+
+            try:
+                async for delta in self.llm_service.stream_chat(
+                    prep["messages"],
+                    **stream_kwargs,
+                ):
+                    if delta:
+                        chunks.append(delta)
+                        yield {"type": "token", "delta": delta}
+            except Exception as exc:
+                raise self._map_llm_exception(exc, workspace_id) from exc
+
+            response = self._finalize_response(
+                raw_answer="".join(chunks),
+                before_usage=before_usage,
+                context=prep["context"],
+                ordered_domains=prep["ordered_domains"],
+                is_chitchat=prep["is_chitchat"],
+                context_meta=prep["context_meta"],
+            )
+            yield {"type": "result", "data": response}
         finally:
             self._in_flight_keys.discard(dedup_key)
 

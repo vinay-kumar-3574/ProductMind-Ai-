@@ -405,11 +405,44 @@ export function PRDGeneratorPage() {
 
     try {
       const docTitle = customTitle.trim() || (feat ? `${feat.name} Specification` : 'Product Requirements Document')
-      const plan = await prdService.generateProductPlan({
-        workspaceId: wsId,
-        featureGroupId: selectedFeatureId,
-        strategicContext: docTitle,
-      })
+      const canStream =
+        typeof prdService.streamGenerateProductPlan === 'function' &&
+        typeof ReadableStream !== 'undefined' &&
+        typeof fetch === 'function'
+
+      const plan = canStream
+        ? await prdService.streamGenerateProductPlan({
+            workspaceId: wsId,
+            featureGroupId: selectedFeatureId,
+            strategicContext: docTitle,
+            onStage: (stageInfo) => {
+              const completed = stageInfo?.completed || 0
+              const total = stageInfo?.total || 4
+              const pct = stageInfo?.progress || Math.round((completed / total) * 100)
+              setGenerationStatusMessage(
+                `Streaming PRD stages (${completed}/${total} complete · ${pct}%)...`
+              )
+              if (stageInfo?.sections && Object.keys(stageInfo.sections).length > 0) {
+                setEditableSections((prev) => ({ ...(prev || {}), ...stageInfo.sections }))
+                setActivePlan((prev) => ({
+                  ...(prev || {
+                    id: `streaming-${selectedFeatureId}`,
+                    title: stageInfo.title || docTitle,
+                    version: '1.0.0',
+                    status: 'draft',
+                    featureId: selectedFeatureId,
+                  }),
+                  title: stageInfo.title || prev?.title || docTitle,
+                  sections: { ...(prev?.sections || {}), ...stageInfo.sections },
+                }))
+              }
+            },
+          })
+        : await prdService.generateProductPlan({
+            workspaceId: wsId,
+            featureGroupId: selectedFeatureId,
+            strategicContext: docTitle,
+          })
 
       // Update plans list in Atlas state
       setPlans(prev => [plan, ...prev.filter(p => p.id !== plan.id)])

@@ -9,7 +9,7 @@ import asyncio
 from datetime import datetime, timezone
 import logging
 import time
-from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 from pydantic import BaseModel, ValidationError
 from langchain_core.messages import BaseMessage, HumanMessage
 
@@ -352,6 +352,7 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
         strategic_context: Optional[ProductStrategicContext] = None,
         max_retries: int = 1,
         max_output_tokens: int = 950,
+        on_stage_complete: Optional[Callable[[str, Any, int], Awaitable[None]]] = None,
     ) -> AgentExecutionResult[ProductPlanningAgentOutput]:
         """
         Executes staged product planning workflow using the existing ProductPlanningAgent
@@ -393,6 +394,22 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
         stories_messages = user_stories_prompt.format_messages(**validated_inputs)
         tech_messages = technical_specs_prompt.format_messages(**validated_inputs)
 
+        completed_stages = 0
+
+        async def _run_and_notify(stage_name: str, schema: Type[StageModelT], messages: List[BaseMessage]):
+            nonlocal completed_stages
+            out, att = await self._ainvoke_stage_structured(
+                stage_name=stage_name,
+                schema=schema,
+                messages=messages,
+                max_retries=max_retries,
+                max_output_tokens=stage_budget,
+            )
+            completed_stages += 1
+            if on_stage_complete is not None:
+                await on_stage_complete(stage_name, out, completed_stages)
+            return out, att
+
         if is_google:
             # On Google Gemini, run all 4 independent PRD stages concurrently to cut wall-clock latency ~3x
             (
@@ -401,72 +418,32 @@ class ProductPlanningAgent(BaseAgent[ProductPlanningAgentOutput]):
                 (stage2_out, attempts2),
                 (stage3_out, attempts3),
             ) = await asyncio.gather(
-                self._ainvoke_stage_structured(
-                    stage_name="core_prd_narrative",
-                    schema=CorePRDNarrativeOutput,
-                    messages=narrative_messages,
-                    max_retries=max_retries,
-                    max_output_tokens=stage_budget,
-                ),
-                self._ainvoke_stage_structured(
-                    stage_name="core_prd_requirements",
-                    schema=CorePRDRequirementsOutput,
-                    messages=req_messages,
-                    max_retries=max_retries,
-                    max_output_tokens=stage_budget,
-                ),
-                self._ainvoke_stage_structured(
-                    stage_name="user_stories",
-                    schema=UserStoriesAgentOutput,
-                    messages=stories_messages,
-                    max_retries=max_retries,
-                    max_output_tokens=stage_budget,
-                ),
-                self._ainvoke_stage_structured(
-                    stage_name="technical_specifications",
-                    schema=TechnicalSpecsAgentOutput,
-                    messages=tech_messages,
-                    max_retries=max_retries,
-                    max_output_tokens=stage_budget,
-                ),
+                _run_and_notify("core_prd_narrative", CorePRDNarrativeOutput, narrative_messages),
+                _run_and_notify("core_prd_requirements", CorePRDRequirementsOutput, req_messages),
+                _run_and_notify("user_stories", UserStoriesAgentOutput, stories_messages),
+                _run_and_notify("technical_specifications", TechnicalSpecsAgentOutput, tech_messages),
             )
             total_attempts += attempts1a + attempts1b + attempts2 + attempts3
         else:
             # On Groq, run sequentially with compact token budgets to respect free-tier OTPM limits
-            stage1a_out, attempts1a = await self._ainvoke_stage_structured(
-                stage_name="core_prd_narrative",
-                schema=CorePRDNarrativeOutput,
-                messages=narrative_messages,
-                max_retries=max_retries,
-                max_output_tokens=stage_budget,
+            stage1a_out, attempts1a = await _run_and_notify(
+                "core_prd_narrative", CorePRDNarrativeOutput, narrative_messages
             )
             total_attempts += attempts1a
             stage1b_out = None
             if getattr(stage1a_out, "prd", None) is None:
-                stage1b_out, attempts1b = await self._ainvoke_stage_structured(
-                    stage_name="core_prd_requirements",
-                    schema=CorePRDRequirementsOutput,
-                    messages=req_messages,
-                    max_retries=max_retries,
-                    max_output_tokens=stage_budget,
+                stage1b_out, attempts1b = await _run_and_notify(
+                    "core_prd_requirements", CorePRDRequirementsOutput, req_messages
                 )
                 total_attempts += attempts1b
 
-            stage2_out, attempts2 = await self._ainvoke_stage_structured(
-                stage_name="user_stories",
-                schema=UserStoriesAgentOutput,
-                messages=stories_messages,
-                max_retries=max_retries,
-                max_output_tokens=stage_budget,
+            stage2_out, attempts2 = await _run_and_notify(
+                "user_stories", UserStoriesAgentOutput, stories_messages
             )
             total_attempts += attempts2
 
-            stage3_out, attempts3 = await self._ainvoke_stage_structured(
-                stage_name="technical_specifications",
-                schema=TechnicalSpecsAgentOutput,
-                messages=tech_messages,
-                max_retries=max_retries,
-                max_output_tokens=stage_budget,
+            stage3_out, attempts3 = await _run_and_notify(
+                "technical_specifications", TechnicalSpecsAgentOutput, tech_messages
             )
             total_attempts += attempts3
 

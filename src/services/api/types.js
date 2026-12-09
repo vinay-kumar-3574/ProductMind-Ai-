@@ -82,6 +82,7 @@ export const API_ENDPOINTS = {
   // AI Product Planning Agent (PRDs & User Stories)
   AI_PLANNING: {
     GENERATE: '/api/v1/ai/planning/generate',
+    GENERATE_STREAM: '/api/v1/ai/planning/generate/stream',
     GENERATE_PRD: '/api/v1/ai/planning/generate-prd',
     GENERATE_STORIES: '/api/v1/ai/planning/generate-user-stories',
     LIST: '/api/v1/ai/planning/',
@@ -114,6 +115,7 @@ export const API_ENDPOINTS = {
   // Conversational Product Copilot
   COPILOT: {
     CHAT: '/api/v1/copilot/chat',
+    CHAT_STREAM: '/api/v1/copilot/chat/stream',
     CONVERSATIONS: '/api/v1/copilot/conversations',
     CONVERSATION: (conversationId) => `/api/v1/copilot/conversations/${conversationId}`,
     ARCHIVE: (conversationId) => `/api/v1/copilot/conversations/${conversationId}`,

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { workspaceService } from '../services/api/workspaceService'
-import { getActiveWorkspaceId, setActiveWorkspaceId, isBackendConfigured, getAuthToken } from '../services/api/apiClient'
+import { apiClient, getActiveWorkspaceId, setActiveWorkspaceId, isBackendConfigured, getAuthToken } from '../services/api/apiClient'
 import { useAuth } from './AuthContext'
 
 const WorkspaceContext = createContext(null)
@@ -166,6 +166,40 @@ export function WorkspaceProvider({ children }) {
     }
   }, [])
 
+  const deleteWorkspace = useCallback(async (workspaceId) => {
+    if (!workspaceId) return { success: false, error: 'Workspace ID is required' }
+    setIsLoadingWorkspaces(true)
+    try {
+      if (typeof workspaceService.deleteWorkspace === 'function') {
+        await workspaceService.deleteWorkspace(workspaceId)
+      } else {
+        const res = await apiClient.delete(`/api/v1/workspaces/${workspaceId}`)
+        if (!res?.success) {
+          throw new Error(res?.error || 'Failed to delete workspace')
+        }
+      }
+      const remaining = workspaces.filter((w) => w.id !== workspaceId)
+      setWorkspaces(remaining)
+      const nextWorkspace = remaining[0] || null
+      setCurrentWorkspace(nextWorkspace)
+      setActiveWorkspaceId(nextWorkspace?.id || '')
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('pmai:workspace_changed', {
+            detail: { workspace: nextWorkspace, workspaceId: nextWorkspace?.id || null },
+          })
+        )
+      }
+      return { success: true, nextWorkspace }
+    } catch (err) {
+      const msg = err?.message || 'Failed to delete workspace'
+      setWorkspaceError(msg)
+      return { success: false, error: msg }
+    } finally {
+      setIsLoadingWorkspaces(false)
+    }
+  }, [workspaces])
+
   return (
     <WorkspaceContext.Provider
       value={{
@@ -181,6 +215,7 @@ export function WorkspaceProvider({ children }) {
         refreshIamPermissions: () => fetchIamPermissions(currentWorkspace?.id),
         selectWorkspace,
         createWorkspace,
+        deleteWorkspace,
         refreshWorkspaces: fetchWorkspaces,
       }}
     >
@@ -205,6 +240,7 @@ export function useWorkspace() {
       refreshIamPermissions: () => {},
       selectWorkspace: () => {},
       createWorkspace: async () => ({ success: true }),
+      deleteWorkspace: async () => ({ success: true }),
       refreshWorkspaces: () => {},
     }
   }

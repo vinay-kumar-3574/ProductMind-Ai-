@@ -4,6 +4,7 @@
  * Never falls back to demo/simulation mode or fabricated responses.
  */
 import { apiClient } from './apiClient'
+import { streamSsePost } from './sseClient'
 import { API_ENDPOINTS } from './types'
 
 const ROUTE_FALLBACKS = {
@@ -97,6 +98,64 @@ export const copilotService = {
           }
         : null,
       retried: Boolean(data.retried),
+    }
+  },
+
+  /**
+   * Stream a Copilot turn via SSE (meta -> token* -> done), falling back to sendMessage
+   * if ReadableStream is unavailable.
+   */
+  async streamMessage({ workspaceId, conversationId = null, message, requestId, onMeta, onToken }) {
+    ensureBackendReady(workspaceId)
+    const trimmed = (message || '').trim()
+    if (!trimmed) {
+      const err = new Error('Message cannot be empty.')
+      err.status = 400
+      throw err
+    }
+
+    const payload = {
+      workspaceId,
+      message: trimmed,
+      ...(conversationId ? { conversationId } : {}),
+      ...(requestId ? { requestId } : {}),
+    }
+
+    let finalTurn = null
+    let streamError = null
+
+    await streamSsePost(API_ENDPOINTS.COPILOT.CHAT_STREAM, payload, {
+      timeout: 70000,
+      onEvent: (eventName, data) => {
+        if (eventName === 'meta') {
+          onMeta?.(data)
+        } else if (eventName === 'token') {
+          if (data?.delta) onToken?.(data.delta)
+        } else if (eventName === 'done') {
+          finalTurn = data
+        } else if (eventName === 'error') {
+          streamError = new Error(data?.detail || 'Failed to stream Copilot response.')
+        }
+      },
+    })
+
+    if (streamError) {
+      throw streamError
+    }
+    if (!finalTurn) {
+      throw new Error('Copilot stream ended before completing response.')
+    }
+
+    return {
+      conversation: finalTurn.conversation,
+      userMessage: finalTurn.userMessage,
+      assistantMessage: finalTurn.assistantMessage
+        ? {
+            ...finalTurn.assistantMessage,
+            evidence: normalizeEvidenceList(finalTurn.assistantMessage.evidence),
+          }
+        : null,
+      retried: Boolean(finalTurn.retried),
     }
   },
 
