@@ -80,8 +80,9 @@ class GeminiProvider(BaseLLMProvider):
         else:
             resolved_temperature = self.settings.AI_TEMPERATURE
 
-        # Filter out legacy thinking_budget if present when calling Gemini 3 models
+        # Filter out provider-specific params not supported by Gemini
         filtered_kwargs = dict(kwargs)
+        filtered_kwargs.pop("reasoning_effort", None)
         if is_gemini_3 and "thinking_budget" in filtered_kwargs:
             filtered_kwargs.pop("thinking_budget")
 

@@ -571,27 +571,44 @@ class CopilotConversationService:
 
         conv_oid = conv.id
         now = datetime.now(timezone.utc)
-        user_msg = await self.message_repo.create_message(
-            CopilotMessage(
-                workspaceId=ws_oid,
-                conversationId=conv_oid,
-                requestId=request_id,
-                role=CopilotRole.USER,
-                content=clean_content,
-                status="completed",
-                createdAt=now,
-                updatedAt=now,
+        user_msg_created_now = False
+        try:
+            user_msg = await self.message_repo.create_message(
+                CopilotMessage(
+                    workspaceId=ws_oid,
+                    conversationId=conv_oid,
+                    requestId=request_id,
+                    role=CopilotRole.USER,
+                    content=clean_content,
+                    status="completed",
+                    createdAt=now,
+                    updatedAt=now,
+                )
             )
-        )
-        updated_conv = await self.conversation_repo.update_activity(
-            conversation_id=conv_oid,
-            workspace_id=ws_oid,
-            user_id=user.id,
-            last_message_at=now,
-            increment_messages=1,
-        )
-        if updated_conv is not None:
-            conv = updated_conv
+            user_msg_created_now = True
+        except DuplicateEntityError:
+            user_msg = (
+                await self.message_repo.find_by_request_id(
+                    conversation_id=conv_oid,
+                    workspace_id=ws_oid,
+                    role=CopilotRole.USER,
+                    request_id=request_id,
+                )
+                if request_id
+                else None
+            )
+            if user_msg is None:
+                raise
+        if user_msg_created_now:
+            updated_conv = await self.conversation_repo.update_activity(
+                conversation_id=conv_oid,
+                workspace_id=ws_oid,
+                user_id=user.id,
+                last_message_at=now,
+                increment_messages=1,
+            )
+            if updated_conv is not None:
+                conv = updated_conv
 
         recent_msgs = await self.message_repo.find_recent_for_history(
             conversation_id=conv_oid,
